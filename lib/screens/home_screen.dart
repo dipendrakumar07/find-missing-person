@@ -9,14 +9,22 @@ import '../widgets/create_post_card.dart';
 import '../widgets/social_post_card.dart';
 import '../widgets/volunteer_badge_card.dart';
 import 'admin/admin_dashboard_screen.dart';
+import '../services/app_settings_service.dart';
+import '../services/saved_cases_service.dart';
+import '../utils/privacy_utils.dart';
+import 'admin/confidential_tips_admin_screen.dart';
+import 'confidential_tip_screen.dart';
 import 'edit_profile_screen.dart';
 import 'emergency_helplines_screen.dart';
 import 'find_person_by_photo_screen.dart';
 import 'login_screen.dart';
 import 'matched_alerts_screen.dart';
 import 'person_detail_screen.dart';
+import 'privacy_security_screen.dart';
 import 'report_found_person_screen.dart';
 import 'report_missing_screen.dart';
+import 'safety_tips_screen.dart';
+import 'saved_cases_screen.dart';
 import 'search_filter_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -30,9 +38,11 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentTabIndex = 0;
   final TextEditingController _searchController = TextEditingController();
   String _selectedCategory = 'All';
+  String _profileCity = '';
 
   final List<String> _categories = [
     'All',
+    'Near me',
     'Urgent Alert',
     'Children',
     'Adults',
@@ -40,6 +50,22 @@ class _HomeScreenState extends State<HomeScreen> {
     'Verified',
     'Found',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfileCity();
+  }
+
+  Future<void> _loadProfileCity() async {
+    try {
+      final profile = await AuthService().getUserProfile();
+      if (!mounted) return;
+      setState(() {
+        _profileCity = (profile['city'] ?? '').toString();
+      });
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -100,8 +126,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
         // Authenticated Experience with 4 Modern Tabs
         return Scaffold(
-          backgroundColor: const Color(0xFFF1F5F9),
-          appBar: _buildAppBar(),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          appBar: (_currentTabIndex == 1 || _currentTabIndex == 2) ? null : _buildAppBar(),
           body: IndexedStack(
             index: _currentTabIndex,
             children: [
@@ -123,10 +149,12 @@ class _HomeScreenState extends State<HomeScreen> {
       title: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(7),
             decoration: BoxDecoration(
-              color: const Color(0xFF2563EB),
-              borderRadius: BorderRadius.circular(8),
+              gradient: const LinearGradient(
+                colors: [Color(0xFF1D4ED8), Color(0xFF0EA5E9)],
+              ),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
               Icons.travel_explore_rounded,
@@ -135,14 +163,27 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const SizedBox(width: 10),
-          const Text(
-            'FindMissingPerson',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-              letterSpacing: 0.2,
-              color: Color(0xFF0F172A),
-            ),
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'FindMissingPerson',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16.5,
+                  letterSpacing: -0.2,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              Text(
+                'Private community search',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF64748B),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -283,10 +324,13 @@ class _HomeScreenState extends State<HomeScreen> {
         var filtered = allReports;
         if (query.isNotEmpty) {
           filtered = filtered.where((p) {
-            return p.fullName.toLowerCase().contains(query) ||
+            final matchesText = p.fullName.toLowerCase().contains(query) ||
                 p.lastSeenLocation.toLowerCase().contains(query) ||
-                p.description.toLowerCase().contains(query) ||
-                p.contactNumber.contains(query);
+                p.description.toLowerCase().contains(query);
+            if (PrivacyUtils.isAdmin) {
+              return matchesText || p.contactNumber.contains(query);
+            }
+            return matchesText;
           }).toList();
         }
 
@@ -307,10 +351,27 @@ class _HomeScreenState extends State<HomeScreen> {
             case 'verified':
               filtered = filtered.where((p) => p.isVerified).toList();
               break;
+            case 'near me':
+              final city = _profileCity.trim().toLowerCase();
+              if (city.isNotEmpty) {
+                filtered = filtered
+                    .where((p) => p.lastSeenLocation.toLowerCase().contains(city))
+                    .toList();
+              }
+              break;
             case 'found':
               filtered = filtered.where((p) => p.reportStatus.toLowerCase() == 'found').toList();
               break;
           }
+        }
+
+        if (AppSettingsService().preferNearby && _profileCity.trim().isNotEmpty) {
+          final city = _profileCity.trim().toLowerCase();
+          filtered = [...filtered]..sort((a, b) {
+            final aNear = a.lastSeenLocation.toLowerCase().contains(city) ? 0 : 1;
+            final bNear = b.lastSeenLocation.toLowerCase().contains(city) ? 0 : 1;
+            return aNear.compareTo(bNear);
+          });
         }
 
         return RefreshIndicator(
@@ -325,10 +386,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 AmberAlertBanner(person: urgentReports.first),
               ],
 
-              // Mission Hero Banner with Live Search Stats
               _buildFeedHeroBanner(
                 totalCases: allReports.length,
                 foundCount: MissingPersonRepository().foundCount,
+                isAdmin: AuthService().isCurrentAdmin,
               ),
               const SizedBox(height: 12),
 
@@ -337,6 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onReportMissingPressed: _navigateToReportMissing,
                 onReportFoundPressed: _navigateToReportFound,
               ),
+              _buildShortcutRow(),
 
               // 2. Search Box
               Container(
@@ -493,21 +555,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildFeedHeroBanner({required int totalCases, required int foundCount}) {
+  Widget _buildFeedHeroBanner({
+    required int totalCases,
+    required int foundCount,
+    required bool isAdmin,
+  }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
+          colors: [Color(0xFF0A0F1D), Color(0xFF1E3A8A), Color(0xFF0369A1)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: const Color(0xFF1D4ED8).withOpacity(0.25),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -517,41 +583,43 @@ class _HomeScreenState extends State<HomeScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF2563EB),
-                  borderRadius: BorderRadius.circular(8),
+                  color: Colors.white.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.people_alt_rounded, color: Colors.white, size: 16),
+                child: const Icon(Icons.shield_moon_rounded, color: Colors.white, size: 18),
               ),
               const SizedBox(width: 8),
               const Text(
-                'Citizen Search Network',
+                'Citizen Safety Network',
                 style: TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
-                  fontSize: 14,
+                  fontSize: 14.5,
                   letterSpacing: 0.3,
                 ),
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFF10B981).withOpacity(0.2),
                   borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFF34D399).withOpacity(0.3)),
                 ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircleAvatar(radius: 3.5, backgroundColor: Color(0xFF10B981)),
+                    CircleAvatar(radius: 3.5, backgroundColor: Color(0xFF34D399)),
                     SizedBox(width: 5),
                     Text(
-                      'AI ACTIVE',
+                      'ENCRYPTED PRIVACY',
                       style: TextStyle(
-                        color: Color(0xFF34D399),
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFA7F3D0),
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ],
@@ -559,34 +627,64 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           const Text(
-            'Reuniting Missing Loved Ones With AI Face Matching & Community Power',
+            'AI-powered community search network. Report missing cases, verify sightings, and reunite families securely.',
             style: TextStyle(
-              color: Color(0xFFF1F5F9),
+              color: Color(0xFFE2E8F0),
               fontSize: 13,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
+              fontWeight: FontWeight.w500,
+              height: 1.4,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+          // Stats Row: Total cases is strictly for Admin only
           Row(
             children: [
-              _buildHeroStat('Active Cases', '$totalCases', const Color(0xFF38BDF8)),
-              const SizedBox(width: 14),
-              _buildHeroStat('Safely Reunited', '$foundCount', const Color(0xFF34D399)),
-              const Spacer(),
-              ElevatedButton.icon(
-                onPressed: () => setState(() => _currentTabIndex = 2),
-                icon: const Icon(Icons.camera_alt_rounded, size: 14),
-                label: const Text('Scan Face'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              if (isAdmin) ...[
+                _buildHeroStat('Registered Reports', '$totalCases', const Color(0xFF38BDF8), Icons.assignment_rounded),
+                const SizedBox(width: 12),
+                _buildHeroStat('Safely Reunited', '$foundCount', const Color(0xFF34D399), Icons.task_alt_rounded),
+              ] else ...[
+                _buildHeroStat('Safely Reunited', '$foundCount', const Color(0xFF34D399), Icons.task_alt_rounded),
+                const SizedBox(width: 12),
+                _buildHeroStat('Community Shield', 'Active', const Color(0xFF38BDF8), Icons.security_rounded),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+          // Hero Action Buttons
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => setState(() => _currentTabIndex = 2),
+                  icon: const Icon(Icons.face_retouching_natural_rounded, size: 16),
+                  label: const Text('Scan & Match Face'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF1D4ED8),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _navigateToReportMissing,
+                  icon: const Icon(Icons.campaign_rounded, size: 16),
+                  label: const Text('Report Urgent'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFDC2626),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
                 ),
               ),
             ],
@@ -596,27 +694,50 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildHeroStat(String label, String value, Color color) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w900,
-            color: color,
-          ),
+  Widget _buildHeroStat(String label, String value, Color color, IconData icon) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white.withOpacity(0.12)),
         ),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 10.5,
-            color: Color(0xFF94A3B8),
-            fontWeight: FontWeight.w500,
-          ),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      color: color,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.white.withOpacity(0.75),
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -631,7 +752,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildProfileTab() {
-    final user = AuthService().currentUser;
     final displayName = AuthService().userDisplayName;
     final email = AuthService().userEmail;
     final isAdmin = AuthService().isCurrentAdmin;
@@ -656,12 +776,15 @@ class _HomeScreenState extends State<HomeScreen> {
         final showCity = profile['showCity'] ?? true;
 
         return ListenableBuilder(
-          listenable: MissingPersonRepository(),
+          listenable: Listenable.merge([
+            MissingPersonRepository(),
+            SavedCasesService(),
+            AppSettingsService(),
+          ]),
           builder: (context, _) {
             final allReports = MissingPersonRepository().reports;
             final totalReports = allReports.length;
             final verifiedReports = MissingPersonRepository().verifiedCount;
-            final foundReports = MissingPersonRepository().foundCount;
 
             // Filter ONLY the reports submitted by THIS user!
             final myReports = allReports.where((r) => r.reportedBy == currentUserId).toList();
@@ -706,8 +829,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
                       _buildStatItem('My Reports', '$myReportsCount', const Color(0xFF7C3AED)),
-                      _buildStatItem('Verified', '$verifiedReports', const Color(0xFF059669)),
-                      _buildStatItem('Community Total', '$totalReports', const Color(0xFF0F172A)),
+                      if (isAdmin) ...[
+                        _buildStatItem('Verified', '$verifiedReports', const Color(0xFF059669)),
+                        _buildStatItem('Registered reports', '$totalReports', const Color(0xFF0F172A)),
+                      ] else ...[
+                        _buildStatItem('Saved', '${SavedCasesService().ids.length}', const Color(0xFF1D4ED8)),
+                        _buildStatItem('Privacy', 'On', const Color(0xFF059669)),
+                      ],
                     ],
                   ),
                 ),
@@ -731,7 +859,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     leading: const Icon(Icons.admin_panel_settings_rounded, color: Color(0xFF7C3AED)),
                     title: const Text('Admin Dashboard', style: TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: const Text('Review pending cases and manage verification'),
+                    subtitle: const Text('Total registered reports, verification and confidential tips'),
                     trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
                     onTap: () {
                       Navigator.push(
@@ -741,7 +869,98 @@ class _HomeScreenState extends State<HomeScreen> {
                     },
                   ),
                   const SizedBox(height: 10),
+                  ListTile(
+                    tileColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    leading: const Icon(Icons.mark_email_unread_rounded, color: Color(0xFF0F172A)),
+                    title: const Text('Confidential tips inbox', style: TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: const Text('Private sightings hidden from the public feed'),
+                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const ConfidentialTipsAdminScreen()),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
                 ],
+
+                ListTile(
+                  tileColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  leading: const Icon(Icons.lock_outline_rounded, color: Color(0xFF7C3AED)),
+                  title: const Text('Confidential tip', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Send a private sighting to admins only', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const ConfidentialTipScreen()),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  tileColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  leading: const Icon(Icons.bookmark_rounded, color: Color(0xFF1D4ED8)),
+                  title: const Text('Saved Cases', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Private watchlist stored only on this device', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const SavedCasesScreen()),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  tileColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  leading: const Icon(Icons.privacy_tip_rounded, color: Color(0xFF0F172A)),
+                  title: const Text('Privacy & Security', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Hidden contacts, private tips & biometric encryption', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const PrivacySecurityScreen()),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  tileColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  leading: const Icon(Icons.health_and_safety_rounded, color: Color(0xFFEA580C)),
+                  title: const Text('Safety Tips', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('How to help without putting families at risk', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const SafetyTipsScreen()),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
 
                 // 6. Emergency Helplines
                 ListTile(
@@ -788,19 +1007,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   onTap: _navigateToReportFound,
                 ),
                 const SizedBox(height: 10),
-                ListTile(
-                  tileColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                if (isAdmin) ...[
+                  ListTile(
+                    tileColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    leading: const Icon(Icons.psychology_rounded, color: Color(0xFF7C3AED)),
+                    title: const Text('Biometric Diagnostics (Admin)', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('On-device facial biometric engine diagnostics', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                    onTap: () => AiVisionService.showAiConfigDialog(context),
                   ),
-                  leading: const Icon(Icons.face_retouching_natural_rounded, color: Color(0xFF7C3AED)),
-                  title: const Text('Face++ Biometric AI Settings', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Face++ 106-Point Biometric Facial Recognition configuration', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                  onTap: () => AiVisionService.showAiConfigDialog(context),
-                ),
-                const SizedBox(height: 20),
+                  const SizedBox(height: 20),
+                ] else
+                  const SizedBox(height: 20),
 
                 // 8. Sign Out Button
                 SizedBox(
@@ -1351,6 +1573,138 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildShortcutRow() {
+    final actions = [
+      _QuickStoryItem(
+        title: 'Report\nMissing',
+        icon: Icons.campaign_rounded,
+        gradient: const [Color(0xFFEF4444), Color(0xFFDC2626)],
+        onTap: _navigateToReportMissing,
+      ),
+      _QuickStoryItem(
+        title: 'Saw\nSomeone?',
+        icon: Icons.visibility_rounded,
+        gradient: const [Color(0xFF10B981), Color(0xFF059669)],
+        onTap: _navigateToReportFound,
+      ),
+      _QuickStoryItem(
+        title: 'AI Face\nMatch',
+        icon: Icons.auto_awesome,
+        gradient: const [Color(0xFF8B5CF6), Color(0xFF7C3AED)],
+        onTap: () => setState(() => _currentTabIndex = 2),
+      ),
+      _QuickStoryItem(
+        title: 'Private\nTip',
+        icon: Icons.lock_rounded,
+        gradient: const [Color(0xFF6366F1), Color(0xFF4F46E5)],
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const ConfidentialTipScreen()),
+          );
+        },
+      ),
+      _QuickStoryItem(
+        title: 'SOS\n112',
+        icon: Icons.emergency_rounded,
+        gradient: const [Color(0xFFF43F5E), Color(0xFFE11D48)],
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const EmergencyHelplinesScreen()),
+          );
+        },
+      ),
+      _QuickStoryItem(
+        title: 'Near\nMe',
+        icon: Icons.near_me_rounded,
+        gradient: const [Color(0xFF06B6D4), Color(0xFF0891B2)],
+        onTap: () => setState(() => _selectedCategory = 'Near me'),
+      ),
+      _QuickStoryItem(
+        title: 'Saved\nCases',
+        icon: Icons.bookmark_rounded,
+        gradient: const [Color(0xFF3B82F6), Color(0xFF2563EB)],
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const SavedCasesScreen()),
+          );
+        },
+      ),
+      _QuickStoryItem(
+        title: 'Safety\nTips',
+        icon: Icons.health_and_safety_rounded,
+        gradient: const [Color(0xFFF97316), Color(0xFFEA580C)],
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const SafetyTipsScreen()),
+          );
+        },
+      ),
+    ];
+
+    return Container(
+      height: 98,
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: actions.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final item = actions[index];
+          return InkWell(
+            onTap: item.onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              width: 66,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: item.gradient,
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: item.gradient.first.withOpacity(0.35),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Icon(item.icon, color: Colors.white, size: 23),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF334155),
+                      height: 1.15,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildFloatingQuickActions() {
     return FloatingActionButton.extended(
       onPressed: _showQuickActionSheet,
@@ -1431,6 +1785,34 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 10),
               _buildQuickActionTile(
+                icon: Icons.lock_rounded,
+                color: const Color(0xFF7C3AED),
+                title: 'Confidential Tip',
+                subtitle: 'Send a private sighting only administrators can read',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const ConfidentialTipScreen()),
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+              _buildQuickActionTile(
+                icon: Icons.health_and_safety_rounded,
+                color: const Color(0xFFEA580C),
+                title: 'Safety & Golden Hour Guide',
+                subtitle: 'Steps to take during the critical first 48 hours',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const SafetyTipsScreen()),
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+              _buildQuickActionTile(
                 icon: Icons.emergency_rounded,
                 color: const Color(0xFFEA580C),
                 title: 'Emergency SOS & Helplines (112)',
@@ -1505,4 +1887,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
+}
+
+class _QuickStoryItem {
+  final String title;
+  final IconData icon;
+  final List<Color> gradient;
+  final VoidCallback onTap;
+
+  const _QuickStoryItem({
+    required this.title,
+    required this.icon,
+    required this.gradient,
+    required this.onTap,
+  });
 }

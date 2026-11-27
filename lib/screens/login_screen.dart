@@ -410,7 +410,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F2F5), // Facebook neutral background
+      backgroundColor: const Color(0xFFEEF2FF),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -446,45 +446,65 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildFacebookBrandHeader() {
     return Column(
       children: [
-        // App icon with Facebook blue accent
         Container(
-          width: 58,
-          height: 58,
+          width: 72,
+          height: 72,
           decoration: BoxDecoration(
-            color: const Color(0xFF1877F2),
-            borderRadius: BorderRadius.circular(16),
+            gradient: const LinearGradient(
+              colors: [Color(0xFF0F172A), Color(0xFF1D4ED8), Color(0xFF0EA5E9)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF1877F2).withOpacity(0.35),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
+                color: const Color(0xFF1D4ED8).withOpacity(0.35),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
           child: const Icon(
             Icons.travel_explore_rounded,
             color: Colors.white,
-            size: 34,
+            size: 38,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 14),
         const Text(
           'FindMissingPerson',
           style: TextStyle(
-            fontSize: 27,
+            fontSize: 28,
             fontWeight: FontWeight.w800,
-            color: Color(0xFF1877F2),
-            letterSpacing: -0.6,
+            color: Color(0xFF0F172A),
+            letterSpacing: -0.7,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         const Text(
-          'Connect with community to locate missing loved ones.',
+          'Private community search to locate missing loved ones.',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 13,
-            color: Color(0xFF65676B),
+            fontSize: 13.5,
+            color: Color(0xFF475569),
             fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: const Color(0xFFECFDF5),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFA7F3D0)),
+          ),
+          child: const Text(
+            'Contacts & report totals stay private',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF047857),
+            ),
           ),
         ),
       ],

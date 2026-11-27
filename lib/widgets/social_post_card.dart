@@ -7,11 +7,13 @@ import '../screens/admin/admin_edit_report_screen.dart';
 import '../screens/match_result_screen.dart';
 import '../screens/person_detail_screen.dart';
 import '../screens/public_profile_screen.dart';
-import '../screens/report_found_person_screen.dart';
 import '../screens/report_sighting_dialog.dart';
 import '../services/auth_service.dart';
 import '../services/missing_person_repository.dart';
 import '../services/photo_matching_service.dart';
+import '../services/confidential_tip_service.dart';
+import '../services/saved_cases_service.dart';
+import '../utils/privacy_utils.dart';
 import 'app_photo_view.dart';
 import 'full_screen_image_viewer.dart';
 import 'missing_poster_dialog.dart';
@@ -81,7 +83,10 @@ class _SocialPostCardState extends State<SocialPostCard> {
             const Text('Reporter Phone Number:', style: TextStyle(color: Color(0xFF64748B), fontSize: 13)),
             const SizedBox(height: 6),
             SelectableText(
-              phoneNumber,
+              PrivacyUtils.displayPhone(
+                phoneNumber,
+                canView: PrivacyUtils.canViewContact(widget.person),
+              ),
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
             ),
           ],
@@ -93,6 +98,17 @@ class _SocialPostCardState extends State<SocialPostCard> {
           ),
           ElevatedButton.icon(
             onPressed: () {
+              if (!PrivacyUtils.canViewContact(widget.person)) {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Full number is private. Use Call to contact the reporter.'),
+                    backgroundColor: Color(0xFF1D4ED8),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+                return;
+              }
               Clipboard.setData(ClipboardData(text: phoneNumber));
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
@@ -123,7 +139,7 @@ class _SocialPostCardState extends State<SocialPostCard> {
         'Last Seen Location: ${p.lastSeenLocation}\n'
         'Missing Date: ${_formatDate(p.missingDate)}\n'
         'Description: ${p.description}\n\n'
-        'If seen or found, please call: ${p.contactNumber}\n'
+        '${PrivacyUtils.shareContactLine(p)}\n'
         'Shared via FindMissingPerson Community Portal';
 
     Clipboard.setData(ClipboardData(text: text));
@@ -188,6 +204,55 @@ class _SocialPostCardState extends State<SocialPostCard> {
         });
       }
     }
+  }
+
+  Future<void> _flagPost() async {
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Report a concern', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'This note is sent privately to administrators. It is not posted on the public feed.',
+              style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF475569)),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: 'Why should this report be reviewed?',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('Send')),
+        ],
+      ),
+    );
+    if (confirmed == true && reasonController.text.trim().isNotEmpty) {
+      await ConfidentialTipService().submit(
+        location: 'Flagged case: ${widget.person.fullName}',
+        details: reasonController.text.trim(),
+        photoNote: widget.person.id,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Concern sent privately to administrators.'),
+          backgroundColor: Color(0xFF059669),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+    reasonController.dispose();
   }
 
   void _confirmDeletePost() {
@@ -265,8 +330,12 @@ class _SocialPostCardState extends State<SocialPostCard> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isFound ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
-          width: isFound ? 1.5 : 1,
+          color: isFound
+              ? const Color(0xFF10B981)
+              : isPossibleMatch
+                  ? const Color(0xFFF59E0B)
+                  : const Color(0xFFE2E8F0),
+          width: (isFound || isPossibleMatch) ? 1.5 : 1,
         ),
         boxShadow: [
           BoxShadow(
@@ -347,7 +416,7 @@ class _SocialPostCardState extends State<SocialPostCard> {
                           const Icon(Icons.public_rounded, size: 12, color: Color(0xFF64748B)),
                           const SizedBox(width: 4),
                           Text(
-                            _formatDate(person.reportDate),
+                            _timeAgo(person.reportDate),
                             style: const TextStyle(
                               fontSize: 12,
                               color: Color(0xFF64748B),
@@ -384,7 +453,22 @@ class _SocialPostCardState extends State<SocialPostCard> {
                   ),
                 ),
 
-                // 3-Dots Menu for Post Actions (Strictly Protected: Only Owner/Admin can Edit or Delete)
+                ListenableBuilder(
+                  listenable: SavedCasesService(),
+                  builder: (context, _) {
+                    final saved = SavedCasesService().isSaved(person.id);
+                    return IconButton(
+                      tooltip: saved ? 'Remove from saved' : 'Save privately',
+                      icon: Icon(
+                        saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                        color: saved ? const Color(0xFF1D4ED8) : const Color(0xFF64748B),
+                      ),
+                      onPressed: () async {
+                        await SavedCasesService().toggle(person.id);
+                      },
+                    );
+                  },
+                ),
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.more_vert, size: 20, color: Color(0xFF64748B)),
                   padding: EdgeInsets.zero,
@@ -420,6 +504,8 @@ class _SocialPostCardState extends State<SocialPostCard> {
                       if (isOwner) {
                         _confirmDeletePost();
                       }
+                    } else if (value == 'flag') {
+                      _flagPost();
                     }
                   },
                   itemBuilder: (context) => [
@@ -461,6 +547,16 @@ class _SocialPostCardState extends State<SocialPostCard> {
                           Icon(Icons.picture_as_pdf_outlined, size: 18, color: Color(0xFFDC2626)),
                           SizedBox(width: 8),
                           Text('Generate Notice Poster'),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'flag',
+                      child: Row(
+                        children: [
+                          Icon(Icons.flag_outlined, size: 18, color: Color(0xFFB45309)),
+                          SizedBox(width: 8),
+                          Text('Report concern'),
                         ],
                       ),
                     ),
@@ -544,6 +640,32 @@ class _SocialPostCardState extends State<SocialPostCard> {
                     ),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                if (person.sightings.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.remove_red_eye_rounded, size: 14, color: Color(0xFF1D4ED8)),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${person.sightings.length} community ${person.sightings.length == 1 ? "sighting" : "sightings"} reported',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1D4ED8),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ],

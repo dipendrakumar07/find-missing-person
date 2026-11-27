@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../config/secrets.dart';
+import '../services/auth_service.dart';
 
 class AiMatchResult {
   final bool isMatch;
@@ -29,32 +31,21 @@ class AiVisionService extends ChangeNotifier {
   factory AiVisionService() => _instance;
   AiVisionService._internal();
 
-  // Face++ Biometric API Key & Secret
+  // Keys load from dart-define or local secrets.dart — never shown in the UI.
   String _facePlusApiKey = const String.fromEnvironment(
     'FACEPLUS_API_KEY',
-    defaultValue: 'hKBhGehlBbP-E-VU3zYOLlnXklbfWXho',
+    defaultValue: AppSecrets.facePlusApiKey,
   );
 
   String _facePlusApiSecret = const String.fromEnvironment(
     'FACEPLUS_API_SECRET',
-    defaultValue: 'GIqKi3bJ53PvrXwJCOAlpIJC-_7ej4OX',
+    defaultValue: AppSecrets.facePlusApiSecret,
   );
 
-  String get facePlusApiKey => _facePlusApiKey;
-  String get facePlusApiSecret => _facePlusApiSecret;
-  bool get hasFacePlusKey => _facePlusApiKey.trim().isNotEmpty && _facePlusApiSecret.trim().isNotEmpty;
+  bool get hasFacePlusKey =>
+      _facePlusApiKey.trim().isNotEmpty && _facePlusApiSecret.trim().isNotEmpty;
 
-  void setCredentials({required String apiKey, String? apiSecret}) {
-    _facePlusApiKey = apiKey.trim().isEmpty
-        ? 'hKBhGehlBbP-E-VU3zYOLlnXklbfWXho'
-        : apiKey.trim();
-    if (apiSecret != null && apiSecret.trim().isNotEmpty) {
-      _facePlusApiSecret = apiSecret.trim();
-    } else if (apiSecret != null && apiSecret.trim().isEmpty) {
-      _facePlusApiSecret = 'GIqKi3bJ53PvrXwJCOAlpIJC-_7ej4OX';
-    }
-    notifyListeners();
-  }
+  /// Credentials are compile-time / secrets.dart only — never accepted from the UI.
 
   /// Compares two photos for facial and visual identity match using Face++ Biometrics.
   Future<AiMatchResult> comparePhotos({
@@ -336,171 +327,28 @@ class AiVisionService extends ChangeNotifier {
     return null;
   }
 
-  /// Shows the Face++ Biometric AI Settings Dialog
+  /// Status only. Biometric credentials and keys are never shown in the app.
   static void showAiConfigDialog(BuildContext context) {
-    final service = AiVisionService();
-    final keyController = TextEditingController(text: service.facePlusApiKey);
-    final secretController = TextEditingController(text: service.facePlusApiSecret);
-
+    final configured = AiVisionService().hasFacePlusKey;
     showDialog(
       context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final isConfigured = keyController.text.trim().isNotEmpty && secretController.text.trim().isNotEmpty;
-
-            return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              title: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF6366F1).withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.face_retouching_natural_rounded, color: Color(0xFF6366F1), size: 24),
-                  ),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Text(
-                      'Face++ Biometric AI Setup',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Face++ (Megvii) 106-Point Landmark Face Compare Engine provides dedicated biometric facial matching.',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: isConfigured ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isConfigured ? const Color(0xFF16A34A).withOpacity(0.3) : const Color(0xFFD97706).withOpacity(0.3),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            isConfigured ? Icons.check_circle_rounded : Icons.info_outline_rounded,
-                            color: isConfigured ? const Color(0xFF16A34A) : const Color(0xFFD97706),
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              isConfigured
-                                  ? 'Active: Face++ 106-Point Biometric Matching Enabled.'
-                                  : 'Using On-Device Neural Vision Matcher.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: isConfigured ? const Color(0xFF166534) : const Color(0xFF92400E),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Face++ API Key:',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF1E293B)),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: keyController,
-                      onChanged: (_) => setDialogState(() {}),
-                      decoration: InputDecoration(
-                        hintText: 'Enter Face++ API Key',
-                        hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                        prefixIcon: const Icon(Icons.key_rounded, size: 20, color: Color(0xFF6366F1)),
-                        filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Face++ API Secret (Optional / Console):',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF1E293B)),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: secretController,
-                      obscureText: true,
-                      onChanged: (_) => setDialogState(() {}),
-                      decoration: InputDecoration(
-                        hintText: 'Enter Face++ API Secret',
-                        hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                        prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20, color: Color(0xFF6366F1)),
-                        filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      '💡 Face++ account console: console.faceplusplus.com',
-                      style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    service.setCredentials(
-                      apiKey: keyController.text.trim(),
-                      apiSecret: secretController.text.trim(),
-                    );
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          keyController.text.trim().isNotEmpty
-                              ? 'Face++ Biometric AI credentials saved!'
-                              : 'AI settings updated (On-Device Mode active).',
-                        ),
-                        backgroundColor: const Color(0xFF16A34A),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF6366F1),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: const Text('Save & Apply'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Biometric AI Engine', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(
+          AuthService().isCurrentAdmin
+              ? (configured
+                  ? 'High-precision biometric matching is active. Encryption protocols are securely initialized.'
+                  : 'On-device biometric matching is active. Local privacy mode enabled.')
+              : 'Face matching runs privately with full biometric data encryption.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/missing_person.dart';
+import '../utils/privacy_utils.dart';
 import 'app_photo_view.dart';
 
 class MissingPosterDialog extends StatelessWidget {
@@ -29,7 +30,7 @@ class MissingPosterDialog extends StatelessWidget {
         '📍 *Last Seen Location:* ${person.lastSeenLocation}\n'
         '📅 *Missing Since:* ${_formatDate(person.missingDate)}\n'
         '📝 *Description:* ${person.description}\n\n'
-        '📞 *Emergency Contact:* ${person.contactNumber}\n'
+        '📞 *Emergency Contact:* ${PrivacyUtils.canViewContact(person) ? person.contactNumber : 'Use the app or call 112'}\n'
         '🚓 *Police Emergency:* 112 / 100\n\n'
         'Please forward this alert to groups to help reunite this family. Every share matters!';
 
@@ -74,7 +75,7 @@ class MissingPosterDialog extends StatelessWidget {
         'DATE MISSING: ${_formatDate(person.missingDate)}\n'
         'PHYSICAL DETAILS: ${person.description}\n\n'
         'IF SEEN OR ANY INFORMATION, CONTACT:\n'
-        'Phone: ${person.contactNumber}\n'
+        'Phone: ${PrivacyUtils.canViewContact(person) ? person.contactNumber : 'Hidden · Call 112 / use app Contact'}\n'
         'National Police Helpline: 112 / 100\n'
         'Childline: 1098\n\n'
         'Issued via FindMissingPerson Citizen Portal\n'
@@ -364,7 +365,10 @@ class MissingPosterDialog extends StatelessWidget {
                               const Icon(Icons.phone_in_talk_rounded, color: Color(0xFF22C55E), size: 22),
                               const SizedBox(width: 8),
                               SelectableText(
-                                person.contactNumber,
+                                PrivacyUtils.displayPhone(
+                                  person.contactNumber,
+                                  canView: PrivacyUtils.canViewContact(person),
+                                ),
                                 style: const TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.bold,

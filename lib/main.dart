@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'screens/home_screen.dart';
+import 'services/app_settings_service.dart';
+import 'services/saved_cases_service.dart';
+import 'theme/app_theme.dart';
+import 'widgets/privacy_lock_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,6 +19,8 @@ Future<void> main() async {
       await Firebase.initializeApp();
     } catch (_) {}
   }
+  await AppSettingsService().load();
+  SavedCasesService().load();
   runApp(const FindMissingPersonApp());
 }
 
@@ -23,40 +29,18 @@ class FindMissingPersonApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'FindMissingPerson',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2563EB),
-          primary: const Color(0xFF2563EB),
-          secondary: const Color(0xFF0F172A),
-          surface: const Color(0xFFF8FAFC),
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF8FAFC),
-        appBarTheme: const AppBarTheme(
-          elevation: 0,
-          backgroundColor: Colors.white,
-          foregroundColor: Color(0xFF0F172A),
-          centerTitle: false,
-        ),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
-          ),
-          color: Colors.white,
-        ),
-        snackBarTheme: const SnackBarThemeData(
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(10)),
-          ),
-        ),
-      ),
-      home: const HomeScreen(),
+    return ListenableBuilder(
+      listenable: AppSettingsService(),
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'FindMissingPerson',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: AppSettingsService().darkMode ? ThemeMode.dark : ThemeMode.light,
+          home: const PrivacyLockGate(child: HomeScreen()),
+        );
+      },
     );
   }
 }

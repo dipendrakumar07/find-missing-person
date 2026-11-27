@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/found_report.dart';
 import '../models/missing_person.dart';
 import '../services/ai_vision_service.dart';
+import '../services/auth_service.dart';
 import '../services/found_report_service.dart';
 import '../services/missing_person_repository.dart';
 import '../widgets/app_photo_view.dart';
@@ -237,11 +238,12 @@ class _MatchedAlertsScreenState extends State<MatchedAlertsScreen> {
               ],
             ),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.psychology_rounded, color: Color(0xFF6366F1), size: 24),
-                tooltip: 'AI Vision & Face Model Settings',
-                onPressed: () => AiVisionService.showAiConfigDialog(context),
-              ),
+              if (AuthService().isCurrentAdmin)
+                IconButton(
+                  icon: const Icon(Icons.psychology_rounded, color: Color(0xFF6366F1), size: 24),
+                  tooltip: 'AI Engine (Admin)',
+                  onPressed: () => AiVisionService.showAiConfigDialog(context),
+                ),
             ],
             backgroundColor: Colors.white,
             foregroundColor: const Color(0xFF0F172A),
@@ -286,17 +288,19 @@ class _MatchedAlertsScreenState extends State<MatchedAlertsScreen> {
                               height: 1.5,
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          OutlinedButton.icon(
-                            onPressed: () => AiVisionService.showAiConfigDialog(context),
-                            icon: const Icon(Icons.face_retouching_natural_rounded, size: 18),
-                            label: const Text('Configure Face++ Biometric AI'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF6366F1),
-                              side: const BorderSide(color: Color(0xFF6366F1)),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          if (AuthService().isCurrentAdmin) ...[
+                            const SizedBox(height: 16),
+                            OutlinedButton.icon(
+                              onPressed: () => AiVisionService.showAiConfigDialog(context),
+                              icon: const Icon(Icons.psychology_rounded, size: 18),
+                              label: const Text('AI Engine (Admin)'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF6366F1),
+                                side: const BorderSide(color: Color(0xFF6366F1)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),

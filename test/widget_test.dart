@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:find_missing_person/models/missing_person.dart';
 import 'package:find_missing_person/screens/admin/admin_edit_report_screen.dart';
 import 'package:find_missing_person/screens/person_detail_screen.dart';
-import 'package:find_missing_person/screens/login_screen.dart';
 import 'package:find_missing_person/services/missing_person_repository.dart';
 import 'package:find_missing_person/widgets/verified_badge.dart';
 import 'package:find_missing_person/main.dart';

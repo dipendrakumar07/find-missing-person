@@ -31,7 +31,7 @@ class EmailService {
     required String recipientEmail,
     required String otpCode,
   }) async {
-    debugPrint('Sending 6-digit OTP to: $recipientEmail');
+    debugPrint('Dispatching 6-digit verification code to: $recipientEmail');
 
     bool sent = false;
 
@@ -73,6 +73,7 @@ class EmailService {
           ..from = Address(senderEmail, 'FindMissingPerson Official')
           ..recipients.add(recipientEmail.trim())
           ..subject = 'FindMissingPerson - Verification Code: $otpCode'
+          ..text = 'Hello,\n\nYour 6-digit verification code is: $otpCode\n\nThis verification code is valid for 10 minutes. If you did not request this, please ignore this email.\n\nFindMissingPerson Community Safety Network'
           ..html = '''
             <div style="font-family: Arial, sans-serif; max-width: 520px; padding: 24px; border: 1px solid #E2E8F0; border-radius: 14px; background: #FFFFFF;">
               <h2 style="color: #2563EB; margin-top: 0;">FindMissingPerson Community</h2>
@@ -149,6 +150,7 @@ class EmailService {
         ..from = Address(senderEmail, 'FindMissingPerson Official')
         ..recipients.add(cleanEmail)
         ..subject = 'FindMissingPerson - Password Reset Instructions'
+        ..text = 'Hello ${displayName ?? "User"},\n\nA password reset request was submitted for your account ($cleanEmail). Please follow the link in your email to choose your new password.\n\nFindMissingPerson Community Safety Network'
         ..html = '''
           <div style="font-family: Arial, sans-serif; max-width: 520px; padding: 24px; border: 1px solid #E2E8F0; border-radius: 14px; background: #FFFFFF;">
             <h2 style="color: #2563EB; margin-top: 0;">FindMissingPerson Community</h2>

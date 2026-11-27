@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/missing_person.dart';
+import '../services/auth_service.dart';
 import '../services/missing_person_repository.dart';
+import '../utils/privacy_utils.dart';
 import '../widgets/app_photo_view.dart';
 import 'person_detail_screen.dart';
 
@@ -220,10 +222,12 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
-                          _buildStatItem('Reports Posted', '${userReports.length}', const Color(0xFF7C3AED)),
-                          Container(width: 1, height: 32, color: const Color(0xFFE2E8F0)),
-                          _buildStatItem('Verified Cases', '$verifiedCount', const Color(0xFF10B981)),
-                          Container(width: 1, height: 32, color: const Color(0xFFE2E8F0)),
+                          if (AuthService().isCurrentAdmin || AuthService().userId == widget.userId) ...[
+                            _buildStatItem('Reports Posted', '${userReports.length}', const Color(0xFF7C3AED)),
+                            Container(width: 1, height: 32, color: const Color(0xFFE2E8F0)),
+                            _buildStatItem('Verified Cases', '$verifiedCount', const Color(0xFF10B981)),
+                            Container(width: 1, height: 32, color: const Color(0xFFE2E8F0)),
+                          ],
                           _buildStatItem('Community Role', 'Volunteer', const Color(0xFF2563EB)),
                         ],
                       ),
@@ -310,7 +314,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  phone,
+                                  AuthService().isCurrentAdmin || AuthService().userId == widget.userId
+                                      ? phone
+                                      : PrivacyUtils.maskPhone(phone),
                                   style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w600),
                                 ),
                               ],
@@ -330,7 +336,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                         const Icon(Icons.feed_outlined, size: 20, color: Color(0xFF0F172A)),
                         const SizedBox(width: 8),
                         Text(
-                          'Reports by $displayName (${userReports.length})',
+                          AuthService().isCurrentAdmin || AuthService().userId == widget.userId
+                              ? 'Reports by $displayName (${userReports.length})'
+                              : 'Reports by $displayName',
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,

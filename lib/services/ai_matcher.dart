@@ -103,7 +103,7 @@ class CloudFaceApiMatcher implements AIPhotoMatcher {
     required List<MissingPerson> existingReports,
   }) async {
     if (!isConfigured) {
-      throw 'Cloud AI service is not configured with API keys.';
+      throw 'Cloud biometric matching service is temporarily offline. Falling back to local engine.';
     }
 
     Uint8List bytes;

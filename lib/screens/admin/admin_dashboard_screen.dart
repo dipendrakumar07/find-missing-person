@@ -8,6 +8,7 @@ import '../../widgets/status_badge.dart';
 import '../../widgets/verified_badge.dart';
 import '../person_detail_screen.dart';
 import 'admin_edit_report_screen.dart';
+import 'confidential_tips_admin_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -359,6 +360,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         elevation: 0,
         actions: [
           IconButton(
+            icon: const Icon(Icons.mark_email_unread_outlined),
+            tooltip: 'Confidential tips',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ConfidentialTipsAdminScreen(),
+                ),
+              );
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Refresh',
             onPressed: () => setState(() {}),
@@ -421,7 +434,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      _buildStatCard('Total Cases', '$totalCount', const Color(0xFF0F172A), Icons.folder_outlined),
+                      _buildStatCard('Registered reports', '$totalCount', const Color(0xFF0F172A), Icons.folder_outlined),
                       const SizedBox(width: 8),
                       _buildStatCard('Pending', '$pendingCount', const Color(0xFFB45309), Icons.hourglass_top_rounded, bg: const Color(0xFFFFFBEB)),
                       const SizedBox(width: 8),

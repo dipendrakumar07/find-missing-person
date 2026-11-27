@@ -9,6 +9,7 @@ import '../models/missing_person.dart';
 import '../services/auth_service.dart';
 import '../services/found_report_service.dart';
 import '../services/missing_person_repository.dart';
+import '../utils/privacy_utils.dart';
 import '../widgets/app_photo_view.dart';
 import '../widgets/full_screen_image_viewer.dart';
 import '../widgets/missing_poster_dialog.dart';
@@ -34,7 +35,8 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
     return DateFormat('dd MMMM yyyy').format(dt);
   }
 
-  Future<void> _contactReporter(String phoneNumber) async {
+  Future<void> _contactReporter(MissingPerson person) async {
+    final phoneNumber = person.contactNumber;
     final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
     final uri = Uri.parse('tel:$cleanPhone');
 
@@ -42,14 +44,36 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri);
       } else {
-        if (mounted) _showCopyPhoneDialog(phoneNumber);
+        if (mounted) _showCopyPhoneDialog(person);
       }
     } catch (_) {
-      if (mounted) _showCopyPhoneDialog(phoneNumber);
+      if (mounted) _showCopyPhoneDialog(person);
     }
   }
 
-  void _showCopyPhoneDialog(String phoneNumber) {
+  Future<void> _callHelpline(String number) async {
+    final uri = Uri.parse('tel:$number');
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri);
+      } else {
+        await Clipboard.setData(ClipboardData(text: number));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Helpline number $number copied to clipboard.'),
+              backgroundColor: const Color(0xFFDC2626),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _showCopyPhoneDialog(MissingPerson person) {
+    final phoneNumber = person.contactNumber;
+    final canView = PrivacyUtils.canViewContact(person);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -68,7 +92,7 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
             const Text('Phone Number:', style: TextStyle(color: Color(0xFF64748B), fontSize: 13)),
             const SizedBox(height: 6),
             SelectableText(
-              phoneNumber,
+              PrivacyUtils.displayPhone(phoneNumber, canView: canView),
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
             ),
           ],
@@ -80,6 +104,17 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
           ),
           ElevatedButton.icon(
             onPressed: () {
+              if (!canView) {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Full number is private. Use Call to contact the reporter.'),
+                    backgroundColor: Color(0xFF1D4ED8),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+                return;
+              }
               Clipboard.setData(ClipboardData(text: phoneNumber));
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
@@ -195,7 +230,7 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
     final alertText =
         '🚨 MISSING PERSON ALERT: ${person.fullName}, Age: ${person.age}, Gender: ${person.gender}. '
         'Last seen at ${person.lastSeenLocation} on ${_formatDate(person.missingDate)}. '
-        'If you have any information, please contact: ${person.contactNumber}.';
+        '${PrivacyUtils.shareContactLine(person)}.';
 
     Clipboard.setData(ClipboardData(text: alertText));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -829,6 +864,13 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
                   ),
                   const SizedBox(height: 16),
 
+                  // Case Investigation Progress Stepper (New Feature)
+                  _buildInvestigationTimeline(person),
+                  const SizedBox(height: 16),
+
+                  // Quick Emergency Helpline SOS Bar (New Feature)
+                  _buildEmergencyHelplineBar(person),
+
                   // Description Card
                   Container(
                     width: double.infinity,
@@ -922,7 +964,10 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  person.contactNumber,
+                                  PrivacyUtils.displayPhone(
+                                    person.contactNumber,
+                                    canView: PrivacyUtils.canViewContact(person),
+                                  ),
                                   style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
@@ -940,9 +985,13 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
                           width: double.infinity,
                           height: 48,
                           child: ElevatedButton.icon(
-                            onPressed: () => _contactReporter(person.contactNumber),
+                            onPressed: () => _contactReporter(person),
                             icon: const Icon(Icons.call_rounded, size: 20),
-                            label: const Text('Contact Reporter'),
+                            label: Text(
+                              PrivacyUtils.canViewContact(person)
+                                  ? 'Contact Reporter'
+                                  : 'Contact (number hidden)',
+                            ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF2563EB),
                               foregroundColor: Colors.white,
@@ -1202,6 +1251,286 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildInvestigationTimeline(MissingPerson person) {
+    final isFound = person.reportStatus.toLowerCase() == 'found';
+    final hasSightings = person.sightings.isNotEmpty;
+    final isVerified = person.isVerified;
+
+    Widget stepNode({
+      required String stepNumber,
+      required String title,
+      required String subtitle,
+      required bool isCompleted,
+      required bool isInProgress,
+      required Color activeColor,
+      bool isLast = false,
+    }) {
+      final dotColor = isCompleted
+          ? const Color(0xFF10B981)
+          : isInProgress
+              ? activeColor
+              : const Color(0xFFCBD5E1);
+
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Column(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: isCompleted
+                        ? const Color(0xFF10B981)
+                        : isInProgress
+                            ? activeColor.withOpacity(0.15)
+                            : const Color(0xFFF1F5F9),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: dotColor,
+                      width: 2,
+                    ),
+                  ),
+                  child: Center(
+                    child: isCompleted
+                        ? const Icon(Icons.check, size: 16, color: Colors.white)
+                        : Text(
+                            stepNumber,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: isInProgress ? activeColor : const Color(0xFF94A3B8),
+                            ),
+                          ),
+                  ),
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      color: isCompleted ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: isLast ? 0 : 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: isCompleted || isInProgress
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isInProgress ? activeColor : const Color(0xFF64748B),
+                        fontWeight: isInProgress ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2563EB).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.timeline_rounded, size: 20, color: Color(0xFF2563EB)),
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'Investigation Tracker',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isFound
+                      ? const Color(0xFFDCFCE7)
+                      : const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  isFound ? 'CASE SOLVED' : 'IN PROGRESS',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: isFound ? const Color(0xFF166534) : const Color(0xFF1D4ED8),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          stepNode(
+            stepNumber: '1',
+            title: 'Report Registered',
+            subtitle: 'Filed on ${_formatDate(person.reportDate)}',
+            isCompleted: true,
+            isInProgress: false,
+            activeColor: const Color(0xFF10B981),
+          ),
+          stepNode(
+            stepNumber: '2',
+            title: 'Authority & Admin Verification',
+            subtitle: isVerified
+                ? 'Case officially verified by administrators'
+                : 'Under verification by safety moderators',
+            isCompleted: isVerified,
+            isInProgress: !isVerified,
+            activeColor: const Color(0xFFD97706),
+          ),
+          stepNode(
+            stepNumber: '3',
+            title: 'Citizen Safety Alert',
+            subtitle: 'Broadcasted to community volunteers and responders',
+            isCompleted: true,
+            isInProgress: false,
+            activeColor: const Color(0xFF2563EB),
+          ),
+          stepNode(
+            stepNumber: '4',
+            title: 'Sightings & Facial Recognition Leads',
+            subtitle: hasSightings
+                ? '${person.sightings.length} community sightings logged'
+                : 'AI face matcher active. Community monitoring for sightings.',
+            isCompleted: hasSightings,
+            isInProgress: !hasSightings && !isFound,
+            activeColor: const Color(0xFF7C3AED),
+          ),
+          stepNode(
+            stepNumber: '5',
+            title: 'Reunion & Case Resolution',
+            subtitle: isFound
+                ? 'Person safely located and reunited with family'
+                : 'Active search and field tracing ongoing',
+            isCompleted: isFound,
+            isInProgress: !isFound,
+            activeColor: const Color(0xFF059669),
+            isLast: true,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmergencyHelplineBar(MissingPerson person) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFECACA)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.emergency_rounded, color: Color(0xFFDC2626), size: 20),
+              SizedBox(width: 8),
+              Text(
+                'Immediate Danger or Sighting?',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: Color(0xFF991B1B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'If you have spotted this person or they require urgent assistance, contact emergency authorities immediately.',
+            style: TextStyle(fontSize: 12, color: Color(0xFF7F1D1D), height: 1.35),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _callHelpline('112'),
+                  icon: const Icon(Icons.phone_in_talk_rounded, size: 16),
+                  label: const Text('Call Police 112'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFDC2626),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _callHelpline('1098'),
+                  icon: const Icon(Icons.child_care_rounded, size: 16),
+                  label: const Text('Childline 1098'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFDC2626),
+                    side: const BorderSide(color: Color(0xFFDC2626)),
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

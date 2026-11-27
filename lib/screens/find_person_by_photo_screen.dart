@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/ai_vision_service.dart';
+import '../services/auth_service.dart';
 import '../services/face_embedding_engine.dart';
 import '../services/missing_person_repository.dart';
 import '../services/photo_matching_service.dart';
@@ -276,11 +277,12 @@ class _FindPersonByPhotoScreenState extends State<FindPersonByPhotoScreen> {
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF0F172A),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.face_retouching_natural_rounded, color: Color(0xFF6366F1), size: 24),
-            tooltip: 'Face++ Biometric AI Settings',
-            onPressed: () => AiVisionService.showAiConfigDialog(context),
-          ),
+          if (AuthService().isCurrentAdmin)
+            IconButton(
+              icon: const Icon(Icons.psychology_rounded, color: Color(0xFF6366F1), size: 24),
+              tooltip: 'AI Engine (Admin)',
+              onPressed: () => AiVisionService.showAiConfigDialog(context),
+            ),
         ],
       ),
       body: SafeArea(

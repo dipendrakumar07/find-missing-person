@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/email_service.dart';
@@ -353,6 +354,20 @@ class _OtpVerificationDialogState extends State<OtpVerificationDialog> {
                     ),
                   );
                 }),
+              ),
+
+              // Helpful notice about Spam / Promotions tab
+              const SizedBox(height: 12),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 14, color: Color(0xFF64748B)),
+                  SizedBox(width: 5),
+                  Text(
+                    'Tip: Also check your Gmail Spam or Promotions folder',
+                    style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                  ),
+                ],
               ),
 
               // Error Message

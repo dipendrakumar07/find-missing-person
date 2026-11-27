@@ -19,8 +19,15 @@ class DefaultFirebaseOptions {
     }
   }
 
+  /// Client Firebase key is required by the SDK. It is never rendered in the UI.
+  /// Restrict this key in Google Cloud Console (Android/iOS app restriction).
+  static const String _apiKey = String.fromEnvironment(
+    'FIREBASE_API_KEY',
+    defaultValue: AppSecrets.firebaseApiKey,
+  );
+
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: AppSecrets.firebaseApiKey,
+    apiKey: _apiKey,
     appId: '1:1031694875467:web:ce2f532e0c5f9afe4c46ce',
     messagingSenderId: '1031694875467',
     projectId: 'findmissingperson-66b71',
@@ -29,7 +36,7 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: AppSecrets.firebaseApiKey,
+    apiKey: _apiKey,
     appId: '1:1031694875467:android:ce2f532e0c5f9afe4c46ce',
     messagingSenderId: '1031694875467',
     projectId: 'findmissingperson-66b71',
@@ -37,7 +44,7 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: AppSecrets.firebaseApiKey,
+    apiKey: _apiKey,
     appId: '1:1031694875467:ios:ce2f532e0c5f9afe4c46ce',
     messagingSenderId: '1031694875467',
     projectId: 'findmissingperson-66b71',
