@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/missing_person.dart';
 import '../services/ai_vision_service.dart';
 import '../services/auth_service.dart';
+import '../services/community_alert_service.dart';
 import '../services/missing_person_repository.dart';
 import '../widgets/amber_alert_banner.dart';
 import '../widgets/app_photo_view.dart';
@@ -11,6 +12,7 @@ import '../widgets/volunteer_badge_card.dart';
 import 'admin/admin_dashboard_screen.dart';
 import '../services/app_settings_service.dart';
 import '../services/saved_cases_service.dart';
+import '../services/volunteer_rank_service.dart';
 import '../utils/privacy_utils.dart';
 import 'admin/confidential_tips_admin_screen.dart';
 import 'confidential_tip_screen.dart';
@@ -26,6 +28,8 @@ import 'report_missing_screen.dart';
 import 'safety_tips_screen.dart';
 import 'saved_cases_screen.dart';
 import 'search_filter_screen.dart';
+import 'live_map_screen.dart';
+import 'chat_inbox_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -55,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadProfileCity();
+    VolunteerRankService().recordAppUse();
   }
 
   Future<void> _loadProfileCity() async {
@@ -138,7 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           bottomNavigationBar: _buildBottomNavigation(),
-          floatingActionButton: _buildFloatingQuickActions(),
+          floatingActionButton: _currentTabIndex == 0 ? _buildFloatingQuickActions() : null,
         );
       },
     );
@@ -231,6 +236,30 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             },
           ),
+        IconButton(
+          icon: const Icon(Icons.map_rounded, color: Color(0xFF059669)),
+          tooltip: 'Live Cases Map',
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const LiveMapScreen(),
+              ),
+            );
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.chat_bubble_rounded, color: Color(0xFF2563EB)),
+          tooltip: 'Private Leads & Messages',
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const ChatInboxScreen(),
+              ),
+            );
+          },
+        ),
         IconButton(
           icon: const Icon(Icons.tune_rounded, color: Color(0xFF64748B)),
           tooltip: 'Advanced Filters',
@@ -381,6 +410,87 @@ class _HomeScreenState extends State<HomeScreen> {
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 14.0),
             children: [
+              // Active Community Reunited & Found Broadcast Alert
+              ListenableBuilder(
+                listenable: CommunityAlertService(),
+                builder: (context, _) {
+                  final alerts = CommunityAlertService().activeAlerts;
+                  if (alerts.isEmpty) return const SizedBox.shrink();
+                  final alert = alerts.first;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF047857), Color(0xFF10B981)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF059669).withOpacity(0.28),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.celebration_rounded, color: Colors.white, size: 24),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Row(
+                                children: [
+                                  Text(
+                                    '🎉 REUNITED ALERT',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 12,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                  Spacer(),
+                                  Text(
+                                    'Community Success',
+                                    style: TextStyle(color: Color(0xFFD1FAE5), fontSize: 10, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${alert.personName} has been safely located!',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              const Text(
+                                'Safely reunited with family. Thank you to all search volunteers!',
+                                style: TextStyle(color: Color(0xFFECFDF5), fontSize: 11),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+
               // Active Amber Alert for urgent cases
               if (urgentReports.isNotEmpty) ...[
                 AmberAlertBanner(person: urgentReports.first),
@@ -841,8 +951,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // 3. User's Own Submitted Reports Section ("My Reports")
-                _buildMyReportsSection(myReports, myReportsCount),
+                // 3. User's Own Submitted Reports Section ("My Timeline Posts")
+                _buildMyTimelineSection(myReports, myReportsCount, profilePhoto),
                 const SizedBox(height: 16),
 
                 // 4. Citizen Safety Volunteer Badges
@@ -931,6 +1041,42 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderRadius: BorderRadius.circular(12),
                     side: const BorderSide(color: Color(0xFFE2E8F0)),
                   ),
+                  leading: const Icon(Icons.map_rounded, color: Color(0xFF059669)),
+                  title: const Text('Live Cases Map', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Interactive GPS map with city clusters and radius search', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const LiveMapScreen()),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  tileColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  leading: const Icon(Icons.chat_bubble_rounded, color: Color(0xFF2563EB)),
+                  title: const Text('Private Messages & Leads', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Protected 1-on-1 chats between volunteers and reporters', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const ChatInboxScreen()),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  tileColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
                   leading: const Icon(Icons.privacy_tip_rounded, color: Color(0xFF0F172A)),
                   title: const Text('Privacy & Security', style: TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: const Text('Hidden contacts, private tips & biometric encryption', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
@@ -979,32 +1125,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       MaterialPageRoute(builder: (context) => const EmergencyHelplinesScreen()),
                     );
                   },
-                ),
-                const SizedBox(height: 10),
-
-                // 7. Action Shortcuts
-                ListTile(
-                  tileColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                  ),
-                  leading: const Icon(Icons.campaign_rounded, color: Color(0xFFDC2626)),
-                  title: const Text('Post Missing Person', style: TextStyle(fontWeight: FontWeight.w600)),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                  onTap: _navigateToReportMissing,
-                ),
-                const SizedBox(height: 10),
-                ListTile(
-                  tileColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                  ),
-                  leading: const Icon(Icons.visibility_rounded, color: Color(0xFF059669)),
-                  title: const Text('Post Found Person', style: TextStyle(fontWeight: FontWeight.w600)),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                  onTap: _navigateToReportFound,
                 ),
                 const SizedBox(height: 10),
                 if (isAdmin) ...[
@@ -1357,219 +1477,172 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildMyReportsSection(List<MissingPerson> myReports, int myReportsCount) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF3E8FF),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.assignment_ind_rounded, color: Color(0xFF7C3AED), size: 18),
+  Widget _buildMyTimelineSection(List<MissingPerson> myReports, int myReportsCount, String? profilePhoto) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 1. Facebook-Style Timeline Header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3E8FF),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'My Reports ($myReportsCount)',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                ],
-              ),
-              TextButton(
-                onPressed: _navigateToReportMissing,
-                child: const Text(
-                  '+ New Report',
-                  style: TextStyle(
-                    color: Color(0xFF7C3AED),
+                  child: const Icon(Icons.dynamic_feed_rounded, color: Color(0xFF7C3AED), size: 18),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'My Timeline Posts ($myReportsCount)',
+                  style: const TextStyle(
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    fontSize: 13,
+                    color: Color(0xFF0F172A),
                   ),
                 ),
+              ],
+            ),
+            ElevatedButton.icon(
+              onPressed: _navigateToReportMissing,
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: const Text('+ New Report', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF7C3AED),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // 2. Facebook-Style "Create Post / Report" Box on Profile
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-
-          if (myReports.isEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-              alignment: Alignment.center,
-              child: Column(
-                children: [
-                  Icon(Icons.post_add_rounded, size: 48, color: Colors.grey.shade400),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'No reports posted yet',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF475569)),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Any missing person reports you create will be stored and tracked here.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: _navigateToReportMissing,
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Post a Missing Report'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF7C3AED),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                  ),
-                ],
+          child: Row(
+            children: [
+              ClipOval(
+                child: SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: (profilePhoto != null && profilePhoto.isNotEmpty)
+                      ? AppPhotoView(
+                          photoUrl: profilePhoto,
+                          width: 38,
+                          height: 38,
+                          fit: BoxFit.cover,
+                        )
+                      : Container(
+                          color: const Color(0xFFF3E8FF),
+                          child: const Icon(Icons.person_rounded, color: Color(0xFF7C3AED), size: 22),
+                        ),
+                ),
               ),
-            )
-          else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: myReports.length,
-              separatorBuilder: (_, __) => const Divider(height: 16, color: Color(0xFFF1F5F9)),
-              itemBuilder: (ctx, index) {
-                final report = myReports[index];
-                return InkWell(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => PersonDetailScreen(personId: report.id),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(10),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        // Thumbnail Photo
-                        Container(
-                          width: 52,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            color: const Color(0xFFF1F5F9),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: (report.photoUrl != null && report.photoUrl!.isNotEmpty)
-                                ? AppPhotoView(
-                                    photoUrl: report.photoUrl,
-                                    width: 52,
-                                    height: 52,
-                                    fit: BoxFit.cover,
-                                  )
-                                : const Icon(Icons.person_rounded, size: 28, color: Color(0xFF94A3B8)),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-
-                        // Report details
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                report.fullName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14.5,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${report.age} yrs · ${report.gender} · ${report.lastSeenLocation}',
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  // Status badge
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: report.reportStatus.toLowerCase() == 'found'
-                                          ? const Color(0xFFDCFCE7)
-                                          : const Color(0xFFFEE2E2),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      report.reportStatus,
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: report.reportStatus.toLowerCase() == 'found'
-                                            ? const Color(0xFF15803D)
-                                            : const Color(0xFFB91C1C),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  // Verification badge
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: report.isVerified
-                                          ? const Color(0xFFEFF6FF)
-                                          : const Color(0xFFFEF3C7),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      report.verificationStatus,
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: report.isVerified
-                                            ? const Color(0xFF1D4ED8)
-                                            : const Color(0xFFB45309),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFF94A3B8)),
-                      ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: InkWell(
+                  onTap: _navigateToReportMissing,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: const Text(
+                      'Report a missing or sighted person...',
+                      style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
                     ),
                   ),
-                );
-              },
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                icon: const Icon(Icons.add_photo_alternate_rounded, color: Color(0xFF059669), size: 22),
+                tooltip: 'Report with photo',
+                onPressed: _navigateToReportMissing,
+              ),
+            ],
+          ),
+        ),
+
+        // 3. User Posts Stream (strictly this user's posts rendered as SocialPostCard)
+        if (myReports.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-        ],
-      ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF3E8FF),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.post_add_rounded, size: 36, color: Color(0xFF7C3AED)),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'No Posts on Your Timeline Yet',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A)),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Only missing and sighted reports you create will appear on your profile wall. The community feed shows reports from all users.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B), height: 1.4),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: _navigateToReportMissing,
+                  icon: const Icon(Icons.campaign_rounded, size: 16),
+                  label: const Text('Post Your First Report'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF7C3AED),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ...myReports.map(
+            (report) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: SocialPostCard(
+                person: report,
+                onStatusChanged: () => setState(() {}),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -1588,6 +1661,17 @@ class _HomeScreenState extends State<HomeScreen> {
         onTap: _navigateToReportFound,
       ),
       _QuickStoryItem(
+        title: 'Live\nMap',
+        icon: Icons.map_rounded,
+        gradient: const [Color(0xFF0D9488), Color(0xFF0F766E)],
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const LiveMapScreen()),
+          );
+        },
+      ),
+      _QuickStoryItem(
         title: 'AI Face\nMatch',
         icon: Icons.auto_awesome,
         gradient: const [Color(0xFF8B5CF6), Color(0xFF7C3AED)],
@@ -1601,6 +1685,17 @@ class _HomeScreenState extends State<HomeScreen> {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const ConfidentialTipScreen()),
+          );
+        },
+      ),
+      _QuickStoryItem(
+        title: 'Private\nChats',
+        icon: Icons.mark_chat_unread_rounded,
+        gradient: const [Color(0xFF2563EB), Color(0xFF1D4ED8)],
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const ChatInboxScreen()),
           );
         },
       ),

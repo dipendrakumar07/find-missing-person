@@ -17,6 +17,9 @@ import '../widgets/verified_badge.dart';
 import 'admin/admin_edit_report_screen.dart';
 import 'public_profile_screen.dart';
 import 'report_found_person_screen.dart';
+import 'chat_inbox_screen.dart';
+import 'chat_screen.dart';
+import 'live_map_screen.dart';
 
 class PersonDetailScreen extends StatefulWidget {
   final String personId;
@@ -853,11 +856,34 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        _buildInfoItem(
-                          icon: Icons.location_on_outlined,
-                          label: 'Last Seen Location',
-                          value: person.lastSeenLocation,
-                          iconColor: const Color(0xFFEF4444),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildInfoItem(
+                                icon: Icons.location_on_outlined,
+                                label: 'Last Seen Location',
+                                value: person.lastSeenLocation,
+                                iconColor: const Color(0xFFEF4444),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => LiveMapScreen(focusPerson: person),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.map_rounded, size: 16, color: Color(0xFF059669)),
+                              label: const Text('Live Map', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF059669))),
+                              style: TextButton.styleFrom(
+                                backgroundColor: const Color(0xFFECFDF5),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -994,6 +1020,60 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF2563EB),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Private Chat with Reporter Button (Anonymous & Protected)
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              final currentUid = AuthService().userId;
+                              final isOwnReport = person.reportedBy != null &&
+                                  person.reportedBy!.isNotEmpty &&
+                                  person.reportedBy == currentUid;
+                              if (isOwnReport) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const ChatInboxScreen(),
+                                  ),
+                                );
+                              } else {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ChatScreen(
+                                      person: person,
+                                      peerUserId: person.reportedBy,
+                                      peerUserName: person.reporterName,
+                                      peerUserPhoto: person.reporterPhoto,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.chat_bubble_rounded, size: 20),
+                            label: Text(
+                              (person.reportedBy != null &&
+                                      person.reportedBy == AuthService().userId)
+                                  ? 'View My Leads & Chat Requests'
+                                  : 'Private Chat with Reporter',
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0F172A),
                               foregroundColor: Colors.white,
                               elevation: 0,
                               shape: RoundedRectangleBorder(

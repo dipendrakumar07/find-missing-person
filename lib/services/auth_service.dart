@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'email_service.dart';
 
 class AuthService extends ChangeNotifier {
@@ -38,12 +39,22 @@ class AuthService extends ChangeNotifier {
 
   Future<void> _loadCustomProfile(String uid) async {
     try {
+      // 1. Instantly load from local storage first for immediate display
+      final prefs = await SharedPreferences.getInstance();
+      final localPhoto = prefs.getString('custom_photo_$uid');
+      if (localPhoto != null && localPhoto.isNotEmpty) {
+        _cachedCustomPhotoUrl = localPhoto;
+        notifyListeners();
+      }
+
+      // 2. Fetch from Firestore to ensure synchronized cloud state
       final doc = await _firestore.collection('users').doc(uid).get().timeout(const Duration(seconds: 4));
       if (doc.exists && doc.data() != null) {
         final data = doc.data()!;
         final customPhoto = (data['photoURL'] ?? '').toString().trim();
         if (customPhoto.isNotEmpty) {
           _cachedCustomPhotoUrl = customPhoto;
+          await prefs.setString('custom_photo_$uid', customPhoto);
           notifyListeners();
         }
       }
@@ -178,7 +189,16 @@ class AuthService extends ChangeNotifier {
         updateData['photoURL'] = cleanPhoto;
         updateData['hasCustomPhoto'] = true;
         _cachedCustomPhotoUrl = cleanPhoto;
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('custom_photo_${user.uid}', cleanPhoto);
+          await prefs.setBool('has_custom_photo_${user.uid}', true);
+        } catch (_) {}
       }
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('custom_name_${user.uid}', displayName.trim());
+      } catch (_) {}
       if (bio != null) updateData['bio'] = bio.trim();
       if (city != null) updateData['city'] = city.trim();
       if (hideEmail != null) updateData['hideEmail'] = hideEmail;
@@ -385,38 +405,73 @@ class AuthService extends ChangeNotifier {
     try {
       final docRef = _firestore.collection('users').doc(user.uid);
       String effectivePhotoUrl = user.photoURL ?? '';
+      String effectiveDisplayName = user.displayName ?? '';
       bool hasCustomPhoto = false;
 
-      // Check if existing document already has a custom profile photo
+      // 1. Check local SharedPreferences cache
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final localPhoto = prefs.getString('custom_photo_${user.uid}');
+        if (localPhoto != null && localPhoto.isNotEmpty) {
+          effectivePhotoUrl = localPhoto;
+          hasCustomPhoto = true;
+        }
+        final localName = prefs.getString('custom_name_${user.uid}');
+        if (localName != null && localName.isNotEmpty) {
+          effectiveDisplayName = localName;
+        }
+      } catch (_) {}
+
+      // 2. Check if existing document already has custom profile data
+      bool docExists = false;
       try {
         final existingDoc = await docRef.get().timeout(const Duration(seconds: 4));
         if (existingDoc.exists && existingDoc.data() != null) {
+          docExists = true;
           final existingData = existingDoc.data()!;
           final savedPhoto = (existingData['photoURL'] ?? '').toString().trim();
-          hasCustomPhoto = existingData['hasCustomPhoto'] as bool? ?? false;
+          final savedName = (existingData['displayName'] ?? '').toString().trim();
+          hasCustomPhoto = (existingData['hasCustomPhoto'] as bool?) ?? hasCustomPhoto;
 
-          // If the user previously uploaded a custom photo, preserve it! Do NOT overwrite with Google photo!
+          // If the user previously uploaded a custom photo, preserve it permanently!
+          // NEVER overwrite with Google account's default avatar!
           if (hasCustomPhoto || (savedPhoto.isNotEmpty && !savedPhoto.contains('googleusercontent.com'))) {
             effectivePhotoUrl = savedPhoto;
             hasCustomPhoto = true;
+          }
+
+          if (savedName.isNotEmpty) {
+            effectiveDisplayName = savedName;
           }
         }
       } catch (_) {}
 
       _cachedCustomPhotoUrl = effectivePhotoUrl.isNotEmpty ? effectivePhotoUrl : null;
 
-      final data = {
+      // Persist to SharedPreferences so it's instantly restored on next launch
+      if (effectivePhotoUrl.isNotEmpty) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('custom_photo_${user.uid}', effectivePhotoUrl);
+          await prefs.setBool('has_custom_photo_${user.uid}', true);
+        } catch (_) {}
+      }
+
+      final data = <String, dynamic>{
         'email': user.email ?? '',
-        'displayName': user.displayName ?? '',
+        'displayName': effectiveDisplayName.isNotEmpty ? effectiveDisplayName : (user.displayName ?? 'Citizen'),
         'phoneNumber': user.phoneNumber ?? '',
         'photoURL': effectivePhotoUrl,
         'hasCustomPhoto': hasCustomPhoto,
         'role': 'user',
-        'isAdmin': false,
-        'createdAt': FieldValue.serverTimestamp(),
         'authProvider': provider,
+        'lastLoginAt': FieldValue.serverTimestamp(),
         ...?extraData,
       };
+
+      if (!docExists) {
+        data['createdAt'] = FieldValue.serverTimestamp();
+      }
 
       await docRef
           .set(data, SetOptions(merge: true))
@@ -606,5 +661,56 @@ class AuthService extends ChangeNotifier {
         'message': 'Error: $e',
       };
     }
+  }
+
+  /// Check if an email address is already registered in FindMissingPerson.
+  /// Checks both Cloud Firestore users and Firebase Auth.
+  Future<bool> isEmailAlreadyRegistered(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.isEmpty) return false;
+
+    // 1. Check Cloud Firestore 'users' collection
+    try {
+      final querySnapshot = await _firestore
+          .collection('users')
+          .where('email', isEqualTo: cleanEmail)
+          .limit(1)
+          .get()
+          .timeout(const Duration(seconds: 4));
+
+      if (querySnapshot.docs.isNotEmpty) {
+        return true;
+      }
+
+      // Check original case if different
+      if (cleanEmail != email.trim()) {
+        final queryOriginal = await _firestore
+            .collection('users')
+            .where('email', isEqualTo: email.trim())
+            .limit(1)
+            .get()
+            .timeout(const Duration(seconds: 4));
+
+        if (queryOriginal.docs.isNotEmpty) {
+          return true;
+        }
+      }
+    } catch (e) {
+      debugPrint('Firestore email check notice: $e');
+    }
+
+    // 2. Check Firebase Authentication sign-in methods
+    try {
+      final methods = await _auth
+          .fetchSignInMethodsForEmail(cleanEmail)
+          .timeout(const Duration(seconds: 4));
+      if (methods.isNotEmpty) {
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Auth email check notice: $e');
+    }
+
+    return false;
   }
 }

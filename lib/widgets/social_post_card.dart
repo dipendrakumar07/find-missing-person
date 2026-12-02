@@ -13,11 +13,15 @@ import '../services/missing_person_repository.dart';
 import '../services/photo_matching_service.dart';
 import '../services/confidential_tip_service.dart';
 import '../services/saved_cases_service.dart';
+import '../services/volunteer_rank_service.dart';
 import '../utils/privacy_utils.dart';
 import 'app_photo_view.dart';
 import 'full_screen_image_viewer.dart';
 import 'missing_poster_dialog.dart';
 import 'verified_badge.dart';
+import '../screens/chat_inbox_screen.dart';
+import '../screens/chat_screen.dart';
+import '../screens/live_map_screen.dart';
 
 class SocialPostCard extends StatefulWidget {
   final MissingPerson person;
@@ -143,6 +147,7 @@ class _SocialPostCardState extends State<SocialPostCard> {
         'Shared via FindMissingPerson Community Portal';
 
     Clipboard.setData(ClipboardData(text: text));
+    VolunteerRankService().recordShare();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Missing person post alert copied to clipboard! You can paste and share anywhere.'),
@@ -323,6 +328,17 @@ class _SocialPostCardState extends State<SocialPostCard> {
             person.reportStatus.toLowerCase() == 'sighted';
     final currentUserId = AuthService().userId;
     final isOwner = (person.reportedBy != null && person.reportedBy == currentUserId) || AuthService().isCurrentAdmin;
+    final isMe = person.reportedBy != null && person.reportedBy == currentUserId;
+
+    // Reporter Display Identity (Facebook Style: Post header shows who reported this case)
+    final reporterDisplayName = isMe
+        ? '${AuthService().userDisplayName} (You)'
+        : (person.reporterName != null && person.reporterName!.trim().isNotEmpty)
+            ? person.reporterName!.trim()
+            : (person.reportedBy != null && person.reportedBy!.length >= 6)
+                ? 'Volunteer #FMP-${person.reportedBy!.substring(0, 6).toUpperCase()}'
+                : 'Citizen Volunteer';
+    final reporterPhoto = isMe ? AuthService().userPhotoUrl : person.reporterPhoto;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -348,13 +364,13 @@ class _SocialPostCardState extends State<SocialPostCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Post Header (Facebook Style with Avatar, Name, Relative Time, and Status)
+          // 1. Post Header (Facebook Style with Reporter Avatar, Name, Relative Time, and Options)
           Padding(
             padding: const EdgeInsets.all(14.0),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Reporter / Person Initial Avatar (Tappable to view public profile)
+                // Reporter Profile Avatar
                 GestureDetector(
                   onTap: () {
                     if (person.reportedBy != null && person.reportedBy!.isNotEmpty) {
@@ -363,29 +379,45 @@ class _SocialPostCardState extends State<SocialPostCard> {
                         MaterialPageRoute(
                           builder: (_) => PublicProfileScreen(
                             userId: person.reportedBy!,
+                            fallbackName: reporterDisplayName,
                           ),
                         ),
                       );
                     }
                   },
-                  child: CircleAvatar(
-                    radius: 20,
-                    backgroundColor: isFound
-                        ? const Color(0xFFDCFCE7)
-                        : const Color(0xFF2563EB).withOpacity(0.12),
-                    child: Text(
-                      person.fullName.isNotEmpty ? person.fullName[0].toUpperCase() : '?',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: isFound ? const Color(0xFF166534) : const Color(0xFF2563EB),
+                  child: ClipOval(
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3E8FF),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
+                      child: (reporterPhoto != null && reporterPhoto.isNotEmpty)
+                          ? AppPhotoView(
+                              photoUrl: reporterPhoto,
+                              width: 42,
+                              height: 42,
+                              fit: BoxFit.cover,
+                              placeholderIcon: Icons.person_rounded,
+                            )
+                          : Center(
+                              child: Text(
+                                reporterDisplayName.isNotEmpty ? reporterDisplayName[0].toUpperCase() : 'V',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: Color(0xFF7C3AED),
+                                ),
+                              ),
+                            ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
 
-                // Case Title & Post Timestamp
+                // Reporter Name & Post Timestamp
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,21 +425,49 @@ class _SocialPostCardState extends State<SocialPostCard> {
                       Row(
                         children: [
                           Flexible(
-                            child: Text(
-                              person.fullName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: Color(0xFF0F172A),
+                            child: GestureDetector(
+                              onTap: () {
+                                if (person.reportedBy != null && person.reportedBy!.isNotEmpty) {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => PublicProfileScreen(
+                                        userId: person.reportedBy!,
+                                        fallbackName: reporterDisplayName,
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                              child: Text(
+                                reporterDisplayName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14.5,
+                                  color: Color(0xFF0F172A),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          if (person.isVerified) ...[
-                            const SizedBox(width: 4),
-                            const VerifiedBadge(isSmall: true),
-                          ],
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'REPORTER',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF2563EB),
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -416,37 +476,12 @@ class _SocialPostCardState extends State<SocialPostCard> {
                           const Icon(Icons.public_rounded, size: 12, color: Color(0xFF64748B)),
                           const SizedBox(width: 4),
                           Text(
-                            _timeAgo(person.reportDate),
+                            'Reported a case · ${_timeAgo(person.reportDate)}',
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 11.5,
                               color: Color(0xFF64748B),
                             ),
                           ),
-                          if (person.reportedBy != null && person.reportedBy!.isNotEmpty) ...[
-                            const SizedBox(width: 6),
-                            const Text('·', style: TextStyle(color: Color(0xFF94A3B8))),
-                            const SizedBox(width: 6),
-                            GestureDetector(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => PublicProfileScreen(
-                                      userId: person.reportedBy!,
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: const Text(
-                                'Reporter Profile',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: Color(0xFF2563EB),
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ],
@@ -588,45 +623,163 @@ class _SocialPostCardState extends State<SocialPostCard> {
             ),
           ),
 
-          // 2. Post Headline & Key Information Grid
+          // 2. Facebook-Style Missing Person Subject Headline Card
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Row(
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: isFound
+                    ? const Color(0xFFF0FDF4)
+                    : isPossibleMatch
+                        ? const Color(0xFFFFFBEB)
+                        : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isFound
+                      ? const Color(0xFFBBF7D0)
+                      : isPossibleMatch
+                          ? const Color(0xFFFDE68A)
+                          : const Color(0xFFE2E8F0),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      const Icon(Icons.location_on_rounded, size: 16, color: Color(0xFFEF4444)),
-                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: isFound
+                              ? const Color(0xFF16A34A)
+                              : isPossibleMatch
+                                  ? const Color(0xFFD97706)
+                                  : const Color(0xFFDC2626),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          isFound
+                              ? '🎉 REUNITED / FOUND'
+                              : isPossibleMatch
+                                  ? '⚡ SIGHTED / POSSIBLE MATCH'
+                                  : '🚨 MISSING PERSON REPORT',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Age: ${person.age} · ${person.gender}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
                       Expanded(
                         child: Text(
-                          'Last seen: ${person.lastSeenLocation}',
+                          person.fullName,
                           style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF334155),
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF0F172A),
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                      ),
+                      if (person.isVerified) ...[
+                        const SizedBox(width: 6),
+                        const VerifiedBadge(isSmall: true),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.location_on_rounded, size: 14, color: Color(0xFFEF4444)),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          'Last seen: ${person.lastSeenLocation} · ${DateFormat('dd MMM yyyy').format(person.missingDate)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF475569),
+                            fontWeight: FontWeight.w500,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      Text(
-                        '${person.age}y • ${person.gender}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2563EB),
-                        ),
-                      ),
                     ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // 3. Post Details & Key Information Grid
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LiveMapScreen(focusPerson: person),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.location_on_rounded, size: 16, color: Color(0xFFEF4444)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Last seen: ${person.lastSeenLocation}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF334155),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Icon(Icons.map_outlined, size: 14, color: Color(0xFF059669)),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${person.age}y • ${person.gender}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF2563EB),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 if (person.description.isNotEmpty) ...[
@@ -733,48 +886,84 @@ class _SocialPostCardState extends State<SocialPostCard> {
           const Divider(height: 1),
 
           // 4. Facebook-Style Interactive Action Buttons
-          Padding(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 // 1. Contact Reporter Button
                 TextButton.icon(
                   onPressed: () => _contactReporter(person.contactNumber),
-                  icon: const Icon(Icons.call_rounded, size: 17, color: Color(0xFF2563EB)),
+                  icon: const Icon(Icons.call_rounded, size: 16, color: Color(0xFF2563EB)),
                   label: const Text(
                     'Contact',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF2563EB),
                     ),
                   ),
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   ),
                 ),
 
-                // 2. Report Sighting Button
+                // 2. Private In-App Chat Button
+                TextButton.icon(
+                  onPressed: () {
+                    if (isMe) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ChatInboxScreen()),
+                      );
+                    } else {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ChatScreen(
+                            person: person,
+                            peerUserId: person.reportedBy,
+                            peerUserName: reporterDisplayName,
+                            peerUserPhoto: reporterPhoto,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.chat_bubble_rounded, size: 16, color: Color(0xFF2563EB)),
+                  label: Text(
+                    isMe ? 'My Leads' : 'Chat with Reporter',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2563EB),
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  ),
+                ),
+
+                // 3. Report Sighting Button
                 TextButton.icon(
                   onPressed: () {
                     ReportSightingDialog.show(context, person);
                   },
-                  icon: const Icon(Icons.visibility_rounded, size: 17, color: Color(0xFF059669)),
+                  icon: const Icon(Icons.visibility_rounded, size: 16, color: Color(0xFF059669)),
                   label: const Text(
                     'I Saw Info',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF059669),
                     ),
                   ),
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   ),
                 ),
 
-                // 3. AI Match Check
+                // 4. AI Match Check
                 TextButton.icon(
                   onPressed: _isCheckingAi ? null : _checkAiMatchForThisPost,
                   icon: _isCheckingAi
@@ -783,51 +972,51 @@ class _SocialPostCardState extends State<SocialPostCard> {
                           height: 14,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF7C3AED)),
                         )
-                      : const Icon(Icons.auto_awesome, size: 17, color: Color(0xFF7C3AED)),
+                      : const Icon(Icons.auto_awesome, size: 16, color: Color(0xFF7C3AED)),
                   label: const Text(
                     'AI Match',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF7C3AED),
                     ),
                   ),
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   ),
                 ),
 
-                // 4. Generate Poster Button
+                // 5. Generate Poster Button
                 TextButton.icon(
                   onPressed: () => MissingPosterDialog.show(context, person),
-                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 17, color: Color(0xFFDC2626)),
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 16, color: Color(0xFFDC2626)),
                   label: const Text(
                     'Poster',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFFDC2626),
                     ),
                   ),
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   ),
                 ),
 
-                // 5. Share Post Button
+                // 6. Share Post Button
                 TextButton.icon(
                   onPressed: _sharePost,
-                  icon: const Icon(Icons.share_rounded, size: 17, color: Color(0xFF475569)),
+                  icon: const Icon(Icons.share_rounded, size: 16, color: Color(0xFF475569)),
                   label: const Text(
                     'Share',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF475569),
                     ),
                   ),
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   ),
                 ),
               ],

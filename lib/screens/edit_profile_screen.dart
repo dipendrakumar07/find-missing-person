@@ -1,12 +1,11 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/auth_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/app_photo_view.dart';
+import '../widgets/circle_photo_cropper_dialog.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -38,8 +37,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   // Premium Violet & Indigo Theme Colors
   static const Color primaryColor = Color(0xFF7C3AED); // Royal Violet
-  static const Color primaryDark = Color(0xFF5B21B6);
-  static const Color accentColor = Color(0xFF6366F1); // Indigo
 
   @override
   void initState() {
@@ -81,22 +78,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     try {
       final picked = await _picker.pickImage(
         source: source,
-        maxWidth: 600,
-        maxHeight: 600,
-        imageQuality: 75,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 85,
       );
 
       if (picked != null) {
-        final bytes = await picked.readAsBytes();
-        final base64String = base64Encode(bytes);
-        final dataUri = 'data:image/jpeg;base64,$base64String';
+        if (!mounted) return;
+        final cropResult = await CirclePhotoCropperDialog.show(
+          context: context,
+          imageFile: File(picked.path),
+        );
 
-        setState(() {
-          _newPhotoFile = File(picked.path);
-          _newPhotoDataUri = dataUri;
-        });
+        if (cropResult != null) {
+          setState(() {
+            _newPhotoFile = cropResult.file;
+            _newPhotoDataUri = cropResult.dataUri;
+          });
+        }
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to select image: $e'),

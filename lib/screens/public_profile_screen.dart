@@ -1,11 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../models/missing_person.dart';
 import '../services/auth_service.dart';
 import '../services/missing_person_repository.dart';
+import '../services/volunteer_rank_service.dart';
 import '../utils/privacy_utils.dart';
 import '../widgets/app_photo_view.dart';
+import '../widgets/volunteer_badge_card.dart';
+import 'chat_screen.dart';
 import 'person_detail_screen.dart';
 
 class PublicProfileScreen extends StatefulWidget {
@@ -81,6 +83,14 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     final allReports = MissingPersonRepository().reports;
     final userReports = allReports.where((r) => r.reportedBy == widget.userId).toList();
     final verifiedCount = userReports.where((r) => r.isVerified).length;
+
+    final cloudActiveDays = (_userData?['activeDays'] as num?)?.toInt() ?? 0;
+    final cloudSharesCount = (_userData?['sharesCount'] as num?)?.toInt() ?? 0;
+    final rankProfile = VolunteerRankService().getProfileForUser(
+      widget.userId,
+      cloudActiveDays: cloudActiveDays,
+      cloudSharesCount: cloudSharesCount,
+    );
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -203,6 +213,32 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                             ),
                             textAlign: TextAlign.center,
                           ),
+                          if (widget.userId != AuthService().userId) ...[
+                            const SizedBox(height: 14),
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ChatScreen.direct(
+                                      peerUserId: widget.userId,
+                                      peerUserName: displayName,
+                                      peerUserPhoto: photoUrl.isNotEmpty ? photoUrl : null,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.chat_bubble_rounded, size: 16),
+                              label: Text('Message $displayName', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF2563EB),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -228,10 +264,27 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                             _buildStatItem('Verified Cases', '$verifiedCount', const Color(0xFF10B981)),
                             Container(width: 1, height: 32, color: const Color(0xFFE2E8F0)),
                           ],
-                          _buildStatItem('Community Role', 'Volunteer', const Color(0xFF2563EB)),
+                          _buildStatItem(
+                            'Rank Tier ${rankProfile.tier}',
+                            rankProfile.rankTitle,
+                            Color(rankProfile.tierColorValue),
+                          ),
+                          Container(width: 1, height: 32, color: const Color(0xFFE2E8F0)),
+                          _buildStatItem(
+                            'Cases Reunited',
+                            '${rankProfile.reunitedCount}',
+                            const Color(0xFFEA580C),
+                          ),
                         ],
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // 3b. Dynamic Volunteer Rank & Badges Card
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: VolunteerBadgeCard(overrideProfile: rankProfile),
                   ),
                   const SizedBox(height: 16),
 

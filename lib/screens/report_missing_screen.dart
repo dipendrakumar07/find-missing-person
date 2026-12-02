@@ -187,6 +187,8 @@ class _ReportMissingScreenState extends State<ReportMissingScreen> {
       });
 
       final currentUserId = AuthService().userId;
+      final currentUserName = AuthService().userDisplayName;
+      final currentUserPhoto = AuthService().userPhotoUrl;
       final isAdmin = AuthService().isCurrentAdmin;
       final report = MissingPerson(
         id: '',
@@ -202,6 +204,8 @@ class _ReportMissingScreenState extends State<ReportMissingScreen> {
         reportStatus: _selectedStatus,
         verificationStatus: isAdmin ? 'Approved' : 'Pending',
         reportedBy: currentUserId,
+        reporterName: currentUserName,
+        reporterPhoto: currentUserPhoto,
       );
 
       await MissingPersonRepository().addReport(report);

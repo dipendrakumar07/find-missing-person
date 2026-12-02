@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../models/missing_person.dart';
 import 'auth_service.dart';
+import 'community_alert_service.dart';
 import 'face_embedding_engine.dart';
 import 'found_report_service.dart';
 
@@ -192,6 +193,11 @@ class MissingPersonRepository extends ChangeNotifier {
       _reports.insert(0, report);
     }
     notifyListeners();
+
+    // If report marked as Found, broadcast community alert to all users!
+    if (report.reportStatus.toLowerCase() == 'found') {
+      CommunityAlertService().broadcastFoundAlert(report);
+    }
   }
 
   /// Update just the photo URL for a missing person report permanently

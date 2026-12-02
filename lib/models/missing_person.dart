@@ -33,6 +33,8 @@ class MissingPerson {
   final String reportStatus;
   final String verificationStatus; // 'Pending', 'Approved', 'Rejected', 'Verified'
   final String? reportedBy;
+  final String? reporterName; // Name of person who posted the report
+  final String? reporterPhoto; // Profile photo of person who posted the report
   final String? rejectionReason;
   final String? verifiedBy;
   final bool isUrgent;
@@ -52,6 +54,8 @@ class MissingPerson {
     this.reportStatus = 'Missing',
     this.verificationStatus = 'Approved', // Defaults to Approved for accessibility
     this.reportedBy,
+    this.reporterName,
+    this.reporterPhoto,
     this.rejectionReason,
     this.verifiedBy,
     this.isUrgent = false,
@@ -116,6 +120,8 @@ class MissingPerson {
       'reportStatus': reportStatus,
       'verificationStatus': verificationStatus,
       'reportedBy': reportedBy,
+      'reporterName': reporterName,
+      'reporterPhoto': reporterPhoto,
       'rejectionReason': rejectionReason,
       'verifiedBy': verifiedBy,
       'isUrgent': isUrgent,
@@ -163,6 +169,8 @@ class MissingPerson {
       reportStatus: map['reportStatus'] ?? 'Missing',
       verificationStatus: map['verificationStatus'] ?? 'Approved',
       reportedBy: map['reportedBy'],
+      reporterName: map['reporterName'],
+      reporterPhoto: map['reporterPhoto'],
       rejectionReason: map['rejectionReason'],
       verifiedBy: map['verifiedBy'],
       isUrgent: map['isUrgent'] ?? false,
@@ -184,6 +192,8 @@ class MissingPerson {
     String? reportStatus,
     String? verificationStatus,
     String? reportedBy,
+    String? reporterName,
+    String? reporterPhoto,
     String? rejectionReason,
     String? verifiedBy,
     bool? isUrgent,
@@ -203,6 +213,8 @@ class MissingPerson {
       reportStatus: reportStatus ?? this.reportStatus,
       verificationStatus: verificationStatus ?? this.verificationStatus,
       reportedBy: reportedBy ?? this.reportedBy,
+      reporterName: reporterName ?? this.reporterName,
+      reporterPhoto: reporterPhoto ?? this.reporterPhoto,
       rejectionReason: rejectionReason ?? this.rejectionReason,
       verifiedBy: verifiedBy ?? this.verifiedBy,
       isUrgent: isUrgent ?? this.isUrgent,

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/missing_person.dart';
+import '../services/volunteer_rank_service.dart';
 import '../utils/privacy_utils.dart';
 import 'app_photo_view.dart';
 
@@ -24,6 +25,7 @@ class MissingPosterDialog extends StatelessWidget {
   }
 
   Future<void> _shareOnWhatsApp(BuildContext context) async {
+    VolunteerRankService().recordShare();
     final message = '🚨 *URGENT MISSING PERSON NOTICE* 🚨\n\n'
         '👤 *Name:* ${person.fullName}\n'
         '🎂 *Age / Gender:* ${person.age} years old (${person.gender})\n'
