@@ -8,6 +8,15 @@ class AppTheme {
   static const Color danger = Color(0xFFDC2626);
   static const Color surface = Color(0xFFF4F7FF);
   static const Color card = Colors.white;
+  static const Color glassFillLight = Color(0xCCFFFFFF);
+  static const Color glassBorderLight = Color(0xE6FFFFFF);
+  static const Color glassFillDark = Color(0x1FFFFFFF);
+  static const Color glassBorderDark = Color(0x2EFFFFFF);
+  static const List<Color> heroGradient = [
+    Color(0xFF0F172A),
+    Color(0xFF1D4ED8),
+    Color(0xFF0284C7),
+  ];
 
   static ThemeData light() {
     return ThemeData(
@@ -16,23 +25,24 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: primary,
         primary: primary,
-        secondary: primaryDark,
+        secondary: accent,
         surface: surface,
         brightness: Brightness.light,
       ),
-      scaffoldBackgroundColor: surface,
+      scaffoldBackgroundColor: const Color(0xFFEEF4FF),
       appBarTheme: const AppBarTheme(
         elevation: 0,
-        backgroundColor: Colors.white,
+        scrolledUnderElevation: 0,
+        backgroundColor: Colors.transparent,
         foregroundColor: primaryDark,
         centerTitle: false,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: card,
+        color: glassFillLight,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0xFFE2E8F0)),
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: glassBorderLight, width: 1.2),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -66,8 +76,19 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        fillColor: Colors.white.withValues(alpha: 0.78),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.9)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFFDCE6F7)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: primary, width: 1.6),
+        ),
       ),
     );
   }
@@ -80,21 +101,22 @@ class AppTheme {
         seedColor: accent,
         brightness: Brightness.dark,
         primary: const Color(0xFF60A5FA),
-        surface: const Color(0xFF0B1220),
+        surface: const Color(0xFF070C18),
       ),
-      scaffoldBackgroundColor: const Color(0xFF0B1220),
+      scaffoldBackgroundColor: const Color(0xFF070C18),
       appBarTheme: const AppBarTheme(
         elevation: 0,
-        backgroundColor: Color(0xFF111827),
+        scrolledUnderElevation: 0,
+        backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         centerTitle: false,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: const Color(0xFF111827),
+        color: const Color(0x16FFFFFF),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0xFF1F2937)),
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: glassBorderDark, width: 1.2),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(

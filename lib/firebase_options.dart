@@ -28,27 +28,27 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions web = FirebaseOptions(
     apiKey: _apiKey,
-    appId: '1:1031694875467:web:ce2f532e0c5f9afe4c46ce',
-    messagingSenderId: '1031694875467',
-    projectId: 'findmissingperson-66b71',
-    authDomain: 'findmissingperson-66b71.firebaseapp.com',
-    storageBucket: 'findmissingperson-66b71.firebasestorage.app',
+    appId: '1:693676677133:web:e470936494674e15805d44',
+    messagingSenderId: '693676677133',
+    projectId: 'findmissingperson-2267f',
+    authDomain: 'findmissingperson-2267f.firebaseapp.com',
+    storageBucket: 'findmissingperson-2267f.firebasestorage.app',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: _apiKey,
-    appId: '1:1031694875467:android:ce2f532e0c5f9afe4c46ce',
-    messagingSenderId: '1031694875467',
-    projectId: 'findmissingperson-66b71',
-    storageBucket: 'findmissingperson-66b71.firebasestorage.app',
+    appId: '1:693676677133:android:e470936494674e15805d44',
+    messagingSenderId: '693676677133',
+    projectId: 'findmissingperson-2267f',
+    storageBucket: 'findmissingperson-2267f.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: _apiKey,
-    appId: '1:1031694875467:ios:ce2f532e0c5f9afe4c46ce',
-    messagingSenderId: '1031694875467',
-    projectId: 'findmissingperson-66b71',
-    storageBucket: 'findmissingperson-66b71.firebasestorage.app',
+    appId: '1:693676677133:ios:e470936494674e15805d44',
+    messagingSenderId: '693676677133',
+    projectId: 'findmissingperson-2267f',
+    storageBucket: 'findmissingperson-2267f.firebasestorage.app',
     iosBundleId: 'com.example.findMissingPerson',
   );
 }

@@ -62,6 +62,8 @@ Thumbs.db
 *.swp
 *.pyc
 *.docx
+*.doc
+*.pdf
 *.pptx
 *Interview*
 *interview*

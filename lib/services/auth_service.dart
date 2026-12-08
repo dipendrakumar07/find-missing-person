@@ -27,7 +27,7 @@ class AuthService extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn(
-    serverClientId: '1031694875467-n71pcks0lbstqubeaq8oj3tv4gvrtdia.apps.googleusercontent.com',
+    serverClientId: '693676677133-0jjuik3h9dq6l6j6cf5d0639ep4h2h8i.apps.googleusercontent.com',
     scopes: ['email', 'profile'],
   );
 

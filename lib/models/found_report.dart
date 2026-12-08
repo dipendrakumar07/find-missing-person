@@ -48,6 +48,25 @@ class FoundReport {
     };
   }
 
+  /// JSON-safe serializer for persistent offline SharedPreferences caching.
+  Map<String, dynamic> toJsonMap() {
+    return {
+      'id': id,
+      'missingPersonId': missingPersonId,
+      'missingPersonName': missingPersonName,
+      'foundLocation': foundLocation,
+      'foundDate': foundDate.toIso8601String(),
+      'description': description,
+      'contactNumber': contactNumber,
+      'photoUrl': photoUrl,
+      'reportedAt': reportedAt.toIso8601String(),
+      'reportedBy': reportedBy,
+      'similarityScore': similarityScore,
+      'matchReason': matchReason,
+      'isDismissed': isDismissed,
+    };
+  }
+
   factory FoundReport.fromMap(Map<String, dynamic> map, String id) {
     DateTime parseDate(dynamic value) {
       if (value is Timestamp) {

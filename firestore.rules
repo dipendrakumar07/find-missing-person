@@ -1,80 +1,105 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper function: Check if user is authenticated
+
     function isAuthenticated() {
       return request.auth != null;
     }
-    
-    // Helper function: Check if current user is an admin
+
     function isAdmin() {
       return isAuthenticated() && (
         request.auth.token.admin == true ||
-        request.auth.token.email.matches('.*admin.*') ||
+        (request.auth.token.email != null && request.auth.token.email.matches('.*admin.*')) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+         (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true))
       );
     }
 
-    // Helper function: Validate email format
     function isValidEmail(email) {
       return email is string && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
     }
 
-    // Helper function: Validate phone number format
     function isValidPhone(phone) {
       return phone is string && phone.matches('^\\+?[0-9\\s\\-()]{10,20}$');
     }
-    
+
     // User profile documents
     match /users/{userId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && request.auth.uid == userId;
       allow create: if isAuthenticated() && request.auth.uid == userId &&
-                    (!('email' in request.resource.data) || isValidEmail(request.resource.data.email));
+                    (!('email' in request.resource.data) || request.resource.data.email == '' || isValidEmail(request.resource.data.email));
       allow update: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
       allow delete: if isAdmin();
     }
-    
+
     // Missing person reports
     match /missing_persons/{reportId} {
-      // Public can read active reports
       allow read: if true;
-      
-      // Logged-in users can create new reports
-      allow create: if isAuthenticated() && 
-                    (request.resource.data.reportedBy == request.auth.uid || isAdmin());
+
+      allow create: if isAuthenticated() &&
                     (request.resource.data.reportedBy == request.auth.uid || isAdmin()) &&
-                    (!('contactNumber' in request.resource.data) || isValidPhone(request.resource.data.contactNumber));
-      
-      // Update: Admin can update all fields (including verificationStatus); 
-      // Original reporter can update status and details but cannot elevate verificationStatus to 'Verified' without admin.
+                    (!('contactNumber' in request.resource.data) || request.resource.data.contactNumber == '' || isValidPhone(request.resource.data.contactNumber));
+
+      // Admin can edit/verify any field; author can update their report without elevating verificationStatus;
+      // other authenticated volunteers can update reportStatus only (e.g. flagging Possible Match on sighting).
       allow update: if isAuthenticated() && (
-        isAdmin() || 
-        (resource.data.reportedBy == request.auth.uid && 
+        isAdmin() ||
+        (resource.data.reportedBy == request.auth.uid &&
+         request.resource.data.verificationStatus == resource.data.verificationStatus) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportStatus']) &&
          request.resource.data.verificationStatus == resource.data.verificationStatus)
       );
-      
-      // Delete: Admins only (to prevent accidental data loss and maintain audit trail)
-      allow delete: if isAdmin();
+
+      allow delete: if isAuthenticated() && (resource.data.reportedBy == request.auth.uid || isAdmin());
     }
-    
+
     // Found person / sighting reports
     match /found_reports/{foundId} {
       allow read: if true;
-      allow create: if isAuthenticated();
       allow create: if isAuthenticated() &&
+                    (request.resource.data.reportedBy == request.auth.uid || isAdmin()) &&
                     (!('contactNumber' in request.resource.data) || request.resource.data.contactNumber == '' || isValidPhone(request.resource.data.contactNumber));
       allow update: if isAuthenticated() && (resource.data.reportedBy == request.auth.uid || isAdmin());
       allow delete: if isAdmin();
     }
-    
+
     // In-app notifications
     match /notifications/{notificationId} {
-      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow read: if isAuthenticated() && (resource.data.recipientUserId == request.auth.uid || resource.data.userId == request.auth.uid || isAdmin());
       allow create: if isAuthenticated();
-      allow update, delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow update, delete: if isAuthenticated() && (resource.data.recipientUserId == request.auth.uid || resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Direct & Case Chats + Messages
+    match /case_chats/{chatId} {
+      allow read, write: if isAuthenticated();
+      match /messages/{msgId} {
+        allow read, write: if isAuthenticated();
+      }
+    }
+
+    // Global Community Reunited Alerts
+    match /community_alerts/{alertId} {
+      allow read: if true;
+      allow create, update: if isAuthenticated();
+      allow delete: if isAdmin();
+    }
+
+    // Confidential Tips & Fraud Extortion Logs
+    match /confidential_tips/{tipId} {
+      allow create: if true;
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /fraud_alerts/{alertId} {
+      allow create: if isAuthenticated();
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Email OTP verification records
+    match /email_otps/{docId} {
+      allow read, write: if true;
     }
   }
 }

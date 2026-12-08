@@ -129,6 +129,31 @@ class MissingPerson {
     };
   }
 
+  /// JSON-safe serializer for persistent offline SharedPreferences caching.
+  Map<String, dynamic> toJsonMap() {
+    return {
+      'id': id,
+      'fullName': fullName,
+      'age': age,
+      'gender': gender,
+      'missingDate': missingDate.toIso8601String(),
+      'lastSeenLocation': lastSeenLocation,
+      'description': description,
+      'contactNumber': contactNumber,
+      'photoUrl': photoUrl,
+      'reportDate': reportDate.toIso8601String(),
+      'reportStatus': reportStatus,
+      'verificationStatus': verificationStatus,
+      'reportedBy': reportedBy,
+      'reporterName': reporterName,
+      'reporterPhoto': reporterPhoto,
+      'rejectionReason': rejectionReason,
+      'verifiedBy': verifiedBy,
+      'isUrgent': isUrgent,
+      'faceEmbedding': faceEmbedding,
+    };
+  }
+
   factory MissingPerson.fromMap(Map<String, dynamic> map, String id) {
     DateTime parseDate(dynamic value) {
       if (value is Timestamp) {

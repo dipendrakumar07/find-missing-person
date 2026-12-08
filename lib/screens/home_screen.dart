@@ -1,12 +1,15 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../models/missing_person.dart';
 import '../services/ai_vision_service.dart';
 import '../services/auth_service.dart';
 import '../services/community_alert_service.dart';
+import '../services/found_report_service.dart';
 import '../services/missing_person_repository.dart';
 import '../widgets/amber_alert_banner.dart';
 import '../widgets/app_photo_view.dart';
 import '../widgets/create_post_card.dart';
+import '../widgets/glass_card.dart';
 import '../widgets/social_post_card.dart';
 import '../widgets/volunteer_badge_card.dart';
 import 'admin/admin_dashboard_screen.dart';
@@ -21,7 +24,6 @@ import 'emergency_helplines_screen.dart';
 import 'find_person_by_photo_screen.dart';
 import 'login_screen.dart';
 import 'matched_alerts_screen.dart';
-import 'person_detail_screen.dart';
 import 'privacy_security_screen.dart';
 import 'report_found_person_screen.dart';
 import 'report_missing_screen.dart';
@@ -55,11 +57,28 @@ class _HomeScreenState extends State<HomeScreen> {
     'Found',
   ];
 
+  String _lastSyncedUid = '';
+
   @override
   void initState() {
     super.initState();
+    _lastSyncedUid = AuthService().userId;
+    AuthService().addListener(_handleAuthChanged);
     _loadProfileCity();
     VolunteerRankService().recordAppUse();
+    // Ensure fresh cloud fetch immediately on screen open
+    MissingPersonRepository().refreshFromServer();
+    FoundReportService().refreshFromServer();
+  }
+
+  void _handleAuthChanged() {
+    final currentUid = AuthService().userId;
+    if (AuthService().isLoggedIn && currentUid != _lastSyncedUid) {
+      _lastSyncedUid = currentUid;
+      _loadProfileCity();
+      MissingPersonRepository().refreshFromServer();
+      FoundReportService().refreshFromServer();
+    }
   }
 
   Future<void> _loadProfileCity() async {
@@ -74,6 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    AuthService().removeListener(_handleAuthChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -129,18 +149,22 @@ class _HomeScreenState extends State<HomeScreen> {
           return const LoginScreen();
         }
 
-        // Authenticated Experience with 4 Modern Tabs
+        // Authenticated Experience with 4 Modern Glass Tabs
         return Scaffold(
+          extendBody: true,
+          extendBodyBehindAppBar: false,
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           appBar: (_currentTabIndex == 1 || _currentTabIndex == 2) ? null : _buildAppBar(),
-          body: IndexedStack(
-            index: _currentTabIndex,
-            children: [
-              _buildFeedTab(),
-              const MatchedAlertsScreen(),
-              const FindPersonByPhotoScreen(),
-              _buildProfileTab(),
-            ],
+          body: GradientBackdrop(
+            child: IndexedStack(
+              index: _currentTabIndex,
+              children: [
+                _buildFeedTab(),
+                const MatchedAlertsScreen(),
+                const FindPersonByPhotoScreen(),
+                _buildProfileTab(),
+              ],
+            ),
           ),
           bottomNavigationBar: _buildBottomNavigation(),
           floatingActionButton: _currentTabIndex == 0 ? _buildFloatingQuickActions() : null,
@@ -151,6 +175,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
+      flexibleSpace: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.72),
+              border: Border(
+                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.85), width: 1),
+              ),
+            ),
+          ),
+        ),
+      ),
       title: Row(
         children: [
           Container(
@@ -159,12 +196,19 @@ class _HomeScreenState extends State<HomeScreen> {
               gradient: const LinearGradient(
                 colors: [Color(0xFF1D4ED8), Color(0xFF0EA5E9)],
               ),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(11),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF1D4ED8).withValues(alpha: 0.25),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
             child: const Icon(
               Icons.travel_explore_rounded,
               color: Colors.white,
-              size: 20,
+              size: 19,
             ),
           ),
           const SizedBox(width: 10),
@@ -175,17 +219,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 'FindMissingPerson',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
-                  fontSize: 16.5,
-                  letterSpacing: -0.2,
+                  fontSize: 16,
+                  letterSpacing: -0.3,
                   color: Color(0xFF0F172A),
                 ),
               ),
               Text(
                 'Private community search',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 10.5,
                   color: Color(0xFF64748B),
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -194,12 +238,12 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       centerTitle: false,
       elevation: 0,
-      backgroundColor: Colors.white,
+      backgroundColor: Colors.transparent,
       foregroundColor: const Color(0xFF0F172A),
       actions: [
         // Emergency SOS Helplines Quick Action
         Container(
-          margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
           child: ElevatedButton.icon(
             onPressed: () {
               Navigator.push(
@@ -209,17 +253,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               );
             },
-            icon: const Icon(Icons.emergency_rounded, size: 15, color: Colors.white),
+            icon: const Icon(Icons.emergency_rounded, size: 14, color: Colors.white),
             label: const Text(
               'SOS 112',
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5),
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFDC2626),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              shape: const StadiumBorder(),
             ),
           ),
         ),
@@ -287,56 +331,135 @@ class _HomeScreenState extends State<HomeScreen> {
                 r.reportStatus.toLowerCase() == 'sighted')
             .length;
 
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-          ),
-          child: NavigationBar(
-            selectedIndex: _currentTabIndex,
-            onDestinationSelected: (idx) {
-              setState(() {
-                _currentTabIndex = idx;
-              });
-            },
-            backgroundColor: Colors.white,
-            indicatorColor: const Color(0xFF2563EB).withOpacity(0.12),
-            elevation: 0,
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.dynamic_feed_rounded),
-                selectedIcon: Icon(Icons.dynamic_feed_rounded, color: Color(0xFF2563EB)),
-                label: 'Community Feed',
-              ),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: possibleMatchesCount > 0,
-                  label: Text('$possibleMatchesCount'),
-                  backgroundColor: const Color(0xFFEA580C),
-                  child: const Icon(Icons.bolt_rounded),
+        return SafeArea(
+          top: false,
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.14),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
                 ),
-                selectedIcon: Badge(
-                  isLabelVisible: possibleMatchesCount > 0,
-                  label: Text('$possibleMatchesCount'),
-                  backgroundColor: const Color(0xFFEA580C),
-                  child: const Icon(Icons.bolt_rounded, color: Color(0xFFEA580C)),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.82),
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      width: 1.4,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      _buildNavPillItem(
+                        index: 0,
+                        icon: Icons.dynamic_feed_rounded,
+                        label: 'Feed',
+                      ),
+                      _buildNavPillItem(
+                        index: 1,
+                        icon: Icons.bolt_rounded,
+                        label: 'Alerts',
+                        badgeCount: possibleMatchesCount,
+                        badgeColor: const Color(0xFFEA580C),
+                      ),
+                      _buildNavPillItem(
+                        index: 2,
+                        icon: Icons.camera_alt_rounded,
+                        label: 'AI Match',
+                      ),
+                      _buildNavPillItem(
+                        index: 3,
+                        icon: Icons.person_rounded,
+                        label: 'Account',
+                      ),
+                    ],
+                  ),
                 ),
-                label: 'Matched Alerts',
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.camera_alt_outlined),
-                selectedIcon: Icon(Icons.camera_alt_rounded, color: Color(0xFF2563EB)),
-                label: 'Photo Match',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded, color: Color(0xFF2563EB)),
-                label: 'Account',
-              ),
-            ],
+            ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildNavPillItem({
+    required int index,
+    required IconData icon,
+    required String label,
+    int badgeCount = 0,
+    Color badgeColor = const Color(0xFF1D4ED8),
+  }) {
+    final selected = _currentTabIndex == index;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _currentTabIndex = index),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: selected
+                ? const LinearGradient(
+                    colors: [Color(0xFF1D4ED8), Color(0xFF0EA5E9)],
+                  )
+                : null,
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFF1D4ED8).withValues(alpha: 0.28),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Badge(
+                isLabelVisible: badgeCount > 0,
+                label: Text('$badgeCount', style: const TextStyle(fontSize: 9.5)),
+                backgroundColor: badgeColor,
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: selected ? Colors.white : const Color(0xFF64748B),
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -405,10 +528,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return RefreshIndicator(
           onRefresh: () async {
-            setState(() {});
+            await Future.wait([
+              MissingPersonRepository().refreshFromServer(),
+              FoundReportService().refreshFromServer(),
+            ]);
+            if (mounted) setState(() {});
           },
           child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 14.0),
+            padding: const EdgeInsets.fromLTRB(14.0, 12.0, 14.0, 120.0),
             children: [
               // Active Community Reunited & Found Broadcast Alert
               ListenableBuilder(
@@ -417,33 +544,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   final alerts = CommunityAlertService().activeAlerts;
                   if (alerts.isEmpty) return const SizedBox.shrink();
                   final alert = alerts.first;
-                  return Container(
+                  return GlassCard(
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF047857), Color(0xFF10B981)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF059669).withOpacity(0.28),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
+                    borderRadius: 20,
+                    borderColor: Colors.white.withValues(alpha: 0.35),
+                    gradient: LinearGradient(
+                      colors: [
+                        const Color(0xFF047857).withValues(alpha: 0.92),
+                        const Color(0xFF10B981).withValues(alpha: 0.92),
                       ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
                     child: Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.all(9),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
+                            color: Colors.white.withValues(alpha: 0.22),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.celebration_rounded, color: Colors.white, size: 24),
+                          child: const Icon(Icons.celebration_rounded, color: Colors.white, size: 22),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -453,17 +575,17 @@ class _HomeScreenState extends State<HomeScreen> {
                               const Row(
                                 children: [
                                   Text(
-                                    '🎉 REUNITED ALERT',
+                                    'REUNITED ALERT',
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w900,
-                                      fontSize: 12,
-                                      letterSpacing: 0.5,
+                                      fontSize: 11.5,
+                                      letterSpacing: 0.6,
                                     ),
                                   ),
                                   Spacer(),
                                   Text(
-                                    'Community Success',
+                                    'Verified Safe',
                                     style: TextStyle(color: Color(0xFFD1FAE5), fontSize: 10, fontWeight: FontWeight.bold),
                                   ),
                                 ],
@@ -476,11 +598,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.bold,
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              const Text(
-                                'Safely reunited with family. Thank you to all search volunteers!',
-                                style: TextStyle(color: Color(0xFFECFDF5), fontSize: 11),
                               ),
                             ],
                           ),
@@ -503,28 +620,26 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 1. Facebook-Style Create Post Bar
+              // 1. Sleek Glass Quick Report Card
               CreatePostCard(
                 onReportMissingPressed: _navigateToReportMissing,
                 onReportFoundPressed: _navigateToReportFound,
               ),
               _buildShortcutRow(),
 
-              // 2. Search Box
-              Container(
+              // 2. Frosted Search Input
+              GlassCard(
                 margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
+                borderRadius: 16,
+                padding: EdgeInsets.zero,
                 child: TextField(
                   controller: _searchController,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
+                    filled: false,
                     hintText: 'Search by person name, city or location...',
                     hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
-                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF64748B), size: 20),
+                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF1D4ED8), size: 20),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear_rounded, size: 18),
@@ -535,14 +650,16 @@ class _HomeScreenState extends State<HomeScreen> {
                           )
                         : null,
                     border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                   ),
                 ),
               ),
 
-              // 3. Category Horizontal Pills Bar
+              // 3. Translucent Glass Category Pills
               SizedBox(
-                height: 36,
+                height: 38,
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   itemCount: _categories.length,
@@ -551,29 +668,45 @@ class _HomeScreenState extends State<HomeScreen> {
                     final isSel = _selectedCategory == cat;
                     return Padding(
                       padding: const EdgeInsets.only(right: 8.0),
-                      child: ChoiceChip(
-                        label: Text(cat),
-                        selected: isSel,
-                        selectedColor: const Color(0xFF2563EB),
-                        labelStyle: TextStyle(
-                          color: isSel ? Colors.white : const Color(0xFF475569),
-                          fontWeight: isSel ? FontWeight.bold : FontWeight.w600,
-                          fontSize: 12,
-                        ),
-                        backgroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                          side: BorderSide(
-                            color: isSel ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
+                      child: GestureDetector(
+                        onTap: () => setState(() => _selectedCategory = cat),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            gradient: isSel
+                                ? const LinearGradient(
+                                    colors: [Color(0xFF1D4ED8), Color(0xFF0EA5E9)],
+                                  )
+                                : null,
+                            color: isSel ? null : Colors.white.withValues(alpha: 0.72),
+                            border: Border.all(
+                              color: isSel
+                                  ? Colors.transparent
+                                  : Colors.white.withValues(alpha: 0.92),
+                            ),
+                            boxShadow: isSel
+                                ? [
+                                    BoxShadow(
+                                      color: const Color(0xFF1D4ED8).withValues(alpha: 0.24),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Center(
+                            child: Text(
+                              cat,
+                              style: TextStyle(
+                                color: isSel ? Colors.white : const Color(0xFF334155),
+                                fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
                         ),
-                        onSelected: (selected) {
-                          if (selected) {
-                            setState(() {
-                              _selectedCategory = cat;
-                            });
-                          }
-                        },
                       ),
                     );
                   },
@@ -583,22 +716,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
               // If Found category is selected, show celebration banner
               if (_selectedCategory == 'Found') ...[
-                Container(
+                GlassCard(
                   margin: const EdgeInsets.only(bottom: 14),
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF059669), Color(0xFF047857)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF059669).withOpacity(0.2),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
+                  borderRadius: 18,
+                  gradient: LinearGradient(
+                    colors: [
+                      const Color(0xFF059669).withValues(alpha: 0.92),
+                      const Color(0xFF047857).withValues(alpha: 0.94),
                     ],
                   ),
                   child: const Row(
@@ -630,25 +755,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
 
-              // 4. Feed Posts Stream List (Facebook Style)
+              // 4. Feed Posts Stream List
               if (filtered.isEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
+                const GlassCard(
+                  padding: EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+                  borderRadius: 22,
                   child: Column(
                     children: [
-                      const Icon(Icons.inbox_rounded, size: 48, color: Color(0xFF94A3B8)),
-                      const SizedBox(height: 12),
-                      const Text(
+                      Icon(Icons.inbox_rounded, size: 48, color: Color(0xFF94A3B8)),
+                      SizedBox(height: 12),
+                      Text(
                         'No posts found matching your criteria',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A)),
                       ),
-                      const SizedBox(height: 6),
-                      const Text(
+                      SizedBox(height: 6),
+                      Text(
                         'Try creating a new missing report post or clearing search filters.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
@@ -670,22 +791,18 @@ class _HomeScreenState extends State<HomeScreen> {
     required int foundCount,
     required bool isAdmin,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0A0F1D), Color(0xFF1E3A8A), Color(0xFF0369A1)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1D4ED8).withOpacity(0.25),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      borderRadius: 22,
+      borderColor: Colors.white.withValues(alpha: 0.25),
+      gradient: LinearGradient(
+        colors: [
+          const Color(0xFF0A0F1D).withValues(alpha: 0.94),
+          const Color(0xFF1E3A8A).withValues(alpha: 0.94),
+          const Color(0xFF0369A1).withValues(alpha: 0.92),
         ],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -693,38 +810,36 @@ class _HomeScreenState extends State<HomeScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(7),
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.12),
+                  color: Colors.white.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.shield_moon_rounded, color: Colors.white, size: 18),
+                child: const Icon(Icons.shield_moon_rounded, color: Colors.white, size: 17),
               ),
               const SizedBox(width: 8),
-              const Text(
-                'Citizen Safety Network',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14.5,
-                  letterSpacing: 0.3,
+              const Expanded(
+                child: Text(
+                  'Citizen Safety Network',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                    letterSpacing: 0.2,
+                  ),
                 ),
               ),
-              const Spacer(),
-              Container(
+              GlassPill(
+                backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.22),
+                borderColor: const Color(0xFF34D399).withValues(alpha: 0.35),
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFF34D399).withOpacity(0.3)),
-                ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     CircleAvatar(radius: 3.5, backgroundColor: Color(0xFF34D399)),
                     SizedBox(width: 5),
                     Text(
-                      'ENCRYPTED PRIVACY',
+                      'PRIVATE',
                       style: TextStyle(
                         color: Color(0xFFA7F3D0),
                         fontSize: 9.5,
@@ -737,32 +852,32 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 9),
           const Text(
-            'AI-powered community search network. Report missing cases, verify sightings, and reunite families securely.',
+            'AI face search, verified sightings & protected family alerts.',
             style: TextStyle(
               color: Color(0xFFE2E8F0),
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: FontWeight.w500,
-              height: 1.4,
+              height: 1.35,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           // Stats Row: Total cases is strictly for Admin only
           Row(
             children: [
               if (isAdmin) ...[
                 _buildHeroStat('Registered Reports', '$totalCases', const Color(0xFF38BDF8), Icons.assignment_rounded),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 _buildHeroStat('Safely Reunited', '$foundCount', const Color(0xFF34D399), Icons.task_alt_rounded),
               ] else ...[
                 _buildHeroStat('Safely Reunited', '$foundCount', const Color(0xFF34D399), Icons.task_alt_rounded),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 _buildHeroStat('Community Shield', 'Active', const Color(0xFF38BDF8), Icons.security_rounded),
               ],
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           // Hero Action Buttons
           Row(
             children: [
@@ -775,9 +890,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     backgroundColor: Colors.white,
                     foregroundColor: const Color(0xFF1D4ED8),
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                    shape: const StadiumBorder(),
                   ),
                 ),
               ),
@@ -791,9 +906,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     backgroundColor: const Color(0xFFDC2626),
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                    shape: const StadiumBorder(),
                   ),
                 ),
               ),
@@ -901,9 +1016,9 @@ class _HomeScreenState extends State<HomeScreen> {
             final myReportsCount = myReports.length;
 
             return ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
+              padding: const EdgeInsets.fromLTRB(14.0, 12.0, 14.0, 120.0),
               children: [
-                // 1. Distinct Violet & Indigo User Profile Card
+                // 1. Distinct Frosted Violet & Indigo User Profile Card
                 _buildUserProfileCard(
                   displayName: profileName,
                   email: email,
@@ -920,21 +1035,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                // 2. Personal & Community Impact Stats
-                Container(
+                // 2. Personal & Community Impact Stats (Glass Card)
+                GlassCard(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.02),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
+                  borderRadius: 20,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
@@ -1188,19 +1292,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }) {
     final friendlyId = userId.length >= 6 ? userId.substring(0, 6).toUpperCase() : 'CITIZEN';
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    return GlassCard(
+      borderRadius: 22,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1209,12 +1302,12 @@ class _HomeScreenState extends State<HomeScreen> {
             clipBehavior: Clip.none,
             children: [
               Container(
-                height: 120,
+                height: 118,
                 width: double.infinity,
                 decoration: const BoxDecoration(
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(17)),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(21)),
                   gradient: LinearGradient(
-                    colors: [Color(0xFF6366F1), Color(0xFF7C3AED), Color(0xFF4C1D95)],
+                    colors: [Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFF0284C7)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -1801,15 +1894,35 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildFloatingQuickActions() {
-    return FloatingActionButton.extended(
-      onPressed: _showQuickActionSheet,
-      backgroundColor: const Color(0xFF2563EB),
-      foregroundColor: Colors.white,
-      elevation: 4,
-      icon: const Icon(Icons.add_rounded, size: 22),
-      label: const Text(
-        'Quick Action',
-        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF1D4ED8), Color(0xFF0EA5E9)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF1D4ED8).withValues(alpha: 0.35),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: FloatingActionButton.extended(
+          onPressed: _showQuickActionSheet,
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          highlightElevation: 0,
+          shape: const StadiumBorder(),
+          icon: const Icon(Icons.add_rounded, size: 22),
+          label: const Text(
+            'Quick Action',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          ),
+        ),
       ),
     );
   }

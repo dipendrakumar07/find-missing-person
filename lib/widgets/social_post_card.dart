@@ -17,6 +17,7 @@ import '../services/volunteer_rank_service.dart';
 import '../utils/privacy_utils.dart';
 import 'app_photo_view.dart';
 import 'full_screen_image_viewer.dart';
+import 'glass_card.dart';
 import 'missing_poster_dialog.dart';
 import 'verified_badge.dart';
 import '../screens/chat_inbox_screen.dart';
@@ -340,27 +341,14 @@ class _SocialPostCardState extends State<SocialPostCard> {
                 : 'Citizen Volunteer';
     final reporterPhoto = isMe ? AuthService().userPhotoUrl : person.reporterPhoto;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isFound
-              ? const Color(0xFF10B981)
-              : isPossibleMatch
-                  ? const Color(0xFFF59E0B)
-                  : const Color(0xFFE2E8F0),
-          width: (isFound || isPossibleMatch) ? 1.5 : 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    return GlassCard(
+      margin: const EdgeInsets.only(bottom: 14),
+      borderRadius: 22,
+      borderColor: isFound
+          ? const Color(0xFF10B981).withValues(alpha: 0.45)
+          : isPossibleMatch
+              ? const Color(0xFFF59E0B).withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.85),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -452,19 +440,17 @@ class _SocialPostCardState extends State<SocialPostCard> {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+                          GlassPill(
+                            backgroundColor: const Color(0xFFEFF6FF).withValues(alpha: 0.9),
+                            borderColor: const Color(0xFFBFDBFE),
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                             child: const Text(
                               'REPORTER',
                               style: TextStyle(
                                 fontSize: 9.5,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF2563EB),
-                                letterSpacing: 0.3,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF1D4ED8),
+                                letterSpacing: 0.4,
                               ),
                             ),
                           ),
@@ -623,22 +609,22 @@ class _SocialPostCardState extends State<SocialPostCard> {
             ),
           ),
 
-          // 2. Facebook-Style Missing Person Subject Headline Card
+          // 2. Frosted Subject Summary Card
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14.0),
             child: Container(
               margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(13),
               decoration: BoxDecoration(
                 color: isFound
-                    ? const Color(0xFFF0FDF4)
+                    ? const Color(0xFFECFDF5).withValues(alpha: 0.85)
                     : isPossibleMatch
-                        ? const Color(0xFFFFFBEB)
-                        : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
+                        ? const Color(0xFFFFFBEB).withValues(alpha: 0.88)
+                        : const Color(0xFFF8FAFC).withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: isFound
-                      ? const Color(0xFFBBF7D0)
+                      ? const Color(0xFFA7F3D0)
                       : isPossibleMatch
                           ? const Color(0xFFFDE68A)
                           : const Color(0xFFE2E8F0),
@@ -650,41 +636,48 @@ class _SocialPostCardState extends State<SocialPostCard> {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                         decoration: BoxDecoration(
-                          color: isFound
-                              ? const Color(0xFF16A34A)
-                              : isPossibleMatch
-                                  ? const Color(0xFFD97706)
-                                  : const Color(0xFFDC2626),
-                          borderRadius: BorderRadius.circular(6),
+                          gradient: LinearGradient(
+                            colors: isFound
+                                ? const [Color(0xFF059669), Color(0xFF10B981)]
+                                : isPossibleMatch
+                                    ? const [Color(0xFFD97706), Color(0xFFF59E0B)]
+                                    : const [Color(0xFFDC2626), Color(0xFFEF4444)],
+                          ),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           isFound
-                              ? '🎉 REUNITED / FOUND'
+                              ? 'REUNITED / FOUND'
                               : isPossibleMatch
-                                  ? '⚡ SIGHTED / POSSIBLE MATCH'
-                                  : '🚨 MISSING PERSON REPORT',
+                                  ? 'POSSIBLE MATCH'
+                                  : 'MISSING ALERT',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: 0.4,
+                            letterSpacing: 0.5,
                           ),
                         ),
                       ),
                       const Spacer(),
-                      Text(
-                        'Age: ${person.age} · ${person.gender}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF475569),
+                      GlassPill(
+                        backgroundColor: Colors.white.withValues(alpha: 0.85),
+                        borderColor: const Color(0xFFE2E8F0),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        child: Text(
+                          '${person.age} yrs · ${person.gender}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF334155),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 9),
                   Row(
                     children: [
                       Expanded(
@@ -694,7 +687,7 @@ class _SocialPostCardState extends State<SocialPostCard> {
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
                             color: Color(0xFF0F172A),
-                            letterSpacing: -0.3,
+                            letterSpacing: -0.35,
                           ),
                         ),
                       ),
@@ -704,213 +697,189 @@ class _SocialPostCardState extends State<SocialPostCard> {
                       ],
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_rounded, size: 14, color: Color(0xFFEF4444)),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          'Last seen: ${person.lastSeenLocation} · ${DateFormat('dd MMM yyyy').format(person.missingDate)}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF475569),
-                            fontWeight: FontWeight.w500,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                  const SizedBox(height: 6),
+                  InkWell(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => LiveMapScreen(focusPerson: person),
                         ),
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                    ],
+                      child: Row(
+                        children: [
+                          const Icon(Icons.location_on_rounded, size: 15, color: Color(0xFFEF4444)),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '${person.lastSeenLocation} · ${DateFormat('dd MMM yyyy').format(person.missingDate)}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF334155),
+                                fontWeight: FontWeight.w600,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const Icon(Icons.map_outlined, size: 14, color: Color(0xFF1D4ED8)),
+                          const SizedBox(width: 3),
+                          const Text(
+                            'Map',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1D4ED8),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
           ),
 
-          // 3. Post Details & Key Information Grid
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                InkWell(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => LiveMapScreen(focusPerson: person),
+          // 3. Description & Community Sightings Badge
+          if (person.description.isNotEmpty || person.sightings.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (person.description.isNotEmpty)
+                    Text(
+                      person.description,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: Color(0xFF1E293B),
+                        height: 1.4,
                       ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.location_on_rounded, size: 16, color: Color(0xFFEF4444)),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'Last seen: ${person.lastSeenLocation}',
+                  if (person.sightings.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    GlassPill(
+                      backgroundColor: const Color(0xFFEFF6FF).withValues(alpha: 0.9),
+                      borderColor: const Color(0xFFBFDBFE),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.remove_red_eye_rounded, size: 14, color: Color(0xFF1D4ED8)),
+                          const SizedBox(width: 5),
+                          Text(
+                            '${person.sightings.length} community ${person.sightings.length == 1 ? "sighting" : "sightings"} reported',
                             style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF334155),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1D4ED8),
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                        const Icon(Icons.map_outlined, size: 14, color: Color(0xFF059669)),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${person.age}y • ${person.gender}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF2563EB),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (person.description.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    person.description,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      color: Color(0xFF1E293B),
-                      height: 1.4,
-                    ),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                if (person.sightings.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.remove_red_eye_rounded, size: 14, color: Color(0xFF1D4ED8)),
-                        const SizedBox(width: 5),
-                        Text(
-                          '${person.sightings.length} community ${person.sightings.length == 1 ? "sighting" : "sightings"} reported',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF1D4ED8),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // 3. Post Photo Banner (Facebook Style Uncropped & Full Screen on Tap)
-          if (person.photoUrl != null && person.photoUrl!.isNotEmpty)
-            GestureDetector(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => FullScreenImageViewer(
-                      photoUrl: person.photoUrl!,
-                      title: person.fullName,
-                      subtitle: 'Age ${person.age} · Missing from ${person.lastSeenLocation}',
-                    ),
-                  ),
-                );
-              },
-              child: Container(
-                width: double.infinity,
-                constraints: const BoxConstraints(maxHeight: 380, minHeight: 220),
-                color: const Color(0xFF0F172A),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    AppPhotoView(
-                      photoUrl: person.photoUrl,
-                      width: double.infinity,
-                      height: 320,
-                      fit: BoxFit.contain, // Uncropped photo
-                      placeholderIcon: Icons.person_rounded,
-                    ),
-                    Positioned(
-                      bottom: 8,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.7),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.fullscreen_rounded, color: Colors.white, size: 14),
-                            SizedBox(width: 4),
-                            Text(
-                              'Tap to view full',
-                              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
                   ],
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+
+          // 4. Rounded Frosted Photo Frame (Uncropped & Full Screen on Tap)
+          if (person.photoUrl != null && person.photoUrl!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14.0),
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => FullScreenImageViewer(
+                        photoUrl: person.photoUrl!,
+                        title: person.fullName,
+                        subtitle: 'Age ${person.age} · Missing from ${person.lastSeenLocation}',
+                      ),
+                    ),
+                  );
+                },
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    width: double.infinity,
+                    constraints: const BoxConstraints(maxHeight: 360, minHeight: 210),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F172A),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        AppPhotoView(
+                          photoUrl: person.photoUrl,
+                          width: double.infinity,
+                          height: 300,
+                          fit: BoxFit.contain,
+                          placeholderIcon: Icons.person_rounded,
+                        ),
+                        Positioned(
+                          bottom: 10,
+                          right: 10,
+                          child: GlassPill(
+                            backgroundColor: Colors.black.withValues(alpha: 0.58),
+                            borderColor: Colors.white.withValues(alpha: 0.25),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.fullscreen_rounded, color: Colors.white, size: 14),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Full View',
+                                  style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
 
-          const SizedBox(height: 8),
-          const Divider(height: 1),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: Colors.black.withValues(alpha: 0.06)),
 
-          // 4. Facebook-Style Interactive Action Buttons
+          // 5. Sleek Glass Action Pills Strip
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
-                // 1. Contact Reporter Button
-                TextButton.icon(
-                  onPressed: () => _contactReporter(person.contactNumber),
-                  icon: const Icon(Icons.call_rounded, size: 16, color: Color(0xFF2563EB)),
-                  label: const Text(
-                    'Contact',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF2563EB),
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  ),
+                _buildGlassActionChip(
+                  icon: Icons.call_rounded,
+                  label: 'Contact',
+                  color: const Color(0xFF1D4ED8),
+                  onTap: () => _contactReporter(person.contactNumber),
                 ),
-
-                // 2. Private In-App Chat Button
-                TextButton.icon(
-                  onPressed: () {
+                const SizedBox(width: 7),
+                _buildGlassActionChip(
+                  icon: Icons.chat_bubble_rounded,
+                  label: isMe ? 'My Leads' : 'Chat',
+                  color: const Color(0xFF1D4ED8),
+                  onTap: () {
                     if (isMe) {
                       Navigator.push(
                         context,
@@ -930,99 +899,85 @@ class _SocialPostCardState extends State<SocialPostCard> {
                       );
                     }
                   },
-                  icon: const Icon(Icons.chat_bubble_rounded, size: 16, color: Color(0xFF2563EB)),
-                  label: Text(
-                    isMe ? 'My Leads' : 'Chat with Reporter',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF2563EB),
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  ),
                 ),
-
-                // 3. Report Sighting Button
-                TextButton.icon(
-                  onPressed: () {
-                    ReportSightingDialog.show(context, person);
-                  },
-                  icon: const Icon(Icons.visibility_rounded, size: 16, color: Color(0xFF059669)),
-                  label: const Text(
-                    'I Saw Info',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF059669),
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  ),
+                const SizedBox(width: 7),
+                _buildGlassActionChip(
+                  icon: Icons.visibility_rounded,
+                  label: 'I Saw Info',
+                  color: const Color(0xFF059669),
+                  onTap: () => ReportSightingDialog.show(context, person),
                 ),
-
-                // 4. AI Match Check
-                TextButton.icon(
-                  onPressed: _isCheckingAi ? null : _checkAiMatchForThisPost,
-                  icon: _isCheckingAi
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF7C3AED)),
-                        )
-                      : const Icon(Icons.auto_awesome, size: 16, color: Color(0xFF7C3AED)),
-                  label: const Text(
-                    'AI Match',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF7C3AED),
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  ),
+                const SizedBox(width: 7),
+                _buildGlassActionChip(
+                  icon: Icons.auto_awesome,
+                  label: 'AI Match',
+                  color: const Color(0xFF7C3AED),
+                  isLoading: _isCheckingAi,
+                  onTap: _isCheckingAi ? null : _checkAiMatchForThisPost,
                 ),
-
-                // 5. Generate Poster Button
-                TextButton.icon(
-                  onPressed: () => MissingPosterDialog.show(context, person),
-                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 16, color: Color(0xFFDC2626)),
-                  label: const Text(
-                    'Poster',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFDC2626),
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  ),
+                const SizedBox(width: 7),
+                _buildGlassActionChip(
+                  icon: Icons.picture_as_pdf_outlined,
+                  label: 'Poster',
+                  color: const Color(0xFFDC2626),
+                  onTap: () => MissingPosterDialog.show(context, person),
                 ),
-
-                // 6. Share Post Button
-                TextButton.icon(
-                  onPressed: _sharePost,
-                  icon: const Icon(Icons.share_rounded, size: 16, color: Color(0xFF475569)),
-                  label: const Text(
-                    'Share',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF475569),
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  ),
+                const SizedBox(width: 7),
+                _buildGlassActionChip(
+                  icon: Icons.share_rounded,
+                  label: 'Share',
+                  color: const Color(0xFF475569),
+                  onTap: _sharePost,
                 ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildGlassActionChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback? onTap,
+    bool isLoading = false,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: color.withValues(alpha: 0.22)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              isLoading
+                  ? SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: color),
+                    )
+                  : Icon(icon, size: 15, color: color),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

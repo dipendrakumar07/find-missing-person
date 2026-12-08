@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_notification.dart';
 import '../models/found_report.dart';
 import '../models/missing_person.dart';
@@ -15,6 +16,9 @@ class FoundReportService extends ChangeNotifier {
   static final FoundReportService _instance = FoundReportService._internal();
   factory FoundReportService() => _instance;
 
+  static const String _cacheKey = 'cached_found_reports_v1';
+  static const String _pendingKey = 'pending_found_reports_v1';
+
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final CollectionReference _foundCollection =
       FirebaseFirestore.instance.collection('found_reports');
@@ -22,32 +26,156 @@ class FoundReportService extends ChangeNotifier {
       FirebaseFirestore.instance.collection('notifications');
 
   List<FoundReport> _localFoundReports = [];
+  List<FoundReport> _pendingFoundUploads = [];
   final List<AppNotification> _localNotifications = [];
   StreamSubscription<QuerySnapshot>? _foundSubscription;
+  bool _isListenerActive = false;
+  bool _cacheLoaded = false;
 
   FoundReportService._internal() {
+    _loadLocalCache();
     _initFirestoreListener();
   }
 
-  void _initFirestoreListener() {
+  Future<void> _loadLocalCache() async {
+    if (_cacheLoaded) return;
+    _cacheLoaded = true;
     try {
-      _foundSubscription = _foundCollection
-          .orderBy('reportedAt', descending: true)
-          .snapshots()
-          .listen(
+      final prefs = await SharedPreferences.getInstance();
+      final pendingJson = prefs.getString(_pendingKey);
+      if (pendingJson != null && pendingJson.isNotEmpty) {
+        final decoded = jsonDecode(pendingJson) as List<dynamic>;
+        _pendingFoundUploads = decoded
+            .map((e) => FoundReport.fromMap(
+                Map<String, dynamic>.from(e as Map), (e['id'] ?? '').toString()))
+            .toList();
+      }
+      final cachedJson = prefs.getString(_cacheKey);
+      final cached = <FoundReport>[];
+      if (cachedJson != null && cachedJson.isNotEmpty) {
+        final decoded = jsonDecode(cachedJson) as List<dynamic>;
+        for (final item in decoded) {
+          final m = Map<String, dynamic>.from(item as Map);
+          cached.add(FoundReport.fromMap(m, (m['id'] ?? '').toString()));
+        }
+      }
+      if (_localFoundReports.isEmpty && (cached.isNotEmpty || _pendingFoundUploads.isNotEmpty)) {
+        _mergeAndSort(cloudReports: cached);
+        notifyListeners();
+      }
+      if (_pendingFoundUploads.isNotEmpty) {
+        unawaited(_syncPendingFoundReports());
+      }
+    } catch (e) {
+      debugPrint('Local found_reports cache load notice: $e');
+    }
+  }
+
+  Future<void> _saveLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final synced = _localFoundReports
+          .where((r) => !_pendingFoundUploads.any((p) => p.id == r.id))
+          .take(100)
+          .map((r) => r.toJsonMap())
+          .toList();
+      await prefs.setString(_cacheKey, jsonEncode(synced));
+      await prefs.setString(
+          _pendingKey, jsonEncode(_pendingFoundUploads.map((r) => r.toJsonMap()).toList()));
+    } catch (e) {
+      debugPrint('Local found_reports cache save notice: $e');
+    }
+  }
+
+  void _mergeAndSort({required List<FoundReport> cloudReports}) {
+    final Map<String, FoundReport> merged = {};
+    for (final r in cloudReports) {
+      merged[r.id] = r;
+    }
+    for (final p in _pendingFoundUploads) {
+      merged.putIfAbsent(p.id, () => p);
+    }
+    final list = merged.values.toList()
+      ..sort((a, b) => b.reportedAt.compareTo(a.reportedAt));
+    _localFoundReports = list;
+  }
+
+  void _initFirestoreListener() {
+    if (_isListenerActive) return;
+    _isListenerActive = true;
+    try {
+      _foundSubscription = _foundCollection.snapshots().listen(
         (snapshot) {
-          _localFoundReports = snapshot.docs.map((doc) {
+          final cloud = snapshot.docs.map((doc) {
             final data = doc.data() as Map<String, dynamic>;
             return FoundReport.fromMap(data, doc.id);
           }).toList();
+          _mergeAndSort(cloudReports: cloud);
           notifyListeners();
+          unawaited(_saveLocalCache());
+          if (_pendingFoundUploads.isNotEmpty) {
+            unawaited(_syncPendingFoundReports());
+          }
         },
         onError: (e) {
           debugPrint('Found reports listen notice: $e');
+          _isListenerActive = false;
         },
       );
     } catch (e) {
       debugPrint('Error in FoundReportService listener: $e');
+      _isListenerActive = false;
+    }
+  }
+
+  Future<void> refreshFromServer() async {
+    if (!_isListenerActive) {
+      _initFirestoreListener();
+    }
+    await _syncPendingFoundReports();
+
+    final apiKey = _firestore.app.options.apiKey;
+    if (apiKey.contains('Dummy') || apiKey.isEmpty) return;
+
+    try {
+      final snapshot = await _foundCollection
+          .get(const GetOptions(source: Source.serverAndCache))
+          .timeout(const Duration(seconds: 10));
+      final cloud = snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return FoundReport.fromMap(data, doc.id);
+      }).toList();
+      _mergeAndSort(cloudReports: cloud);
+      notifyListeners();
+      await _saveLocalCache();
+    } catch (e) {
+      debugPrint('Manual found_reports refresh notice: $e');
+    }
+  }
+
+  Future<void> _syncPendingFoundReports() async {
+    if (_pendingFoundUploads.isEmpty) return;
+    final apiKey = _firestore.app.options.apiKey;
+    if (apiKey.contains('Dummy') || apiKey.isEmpty) return;
+
+    final remaining = <FoundReport>[];
+    for (final pending in List<FoundReport>.from(_pendingFoundUploads)) {
+      try {
+        final docRef = await _foundCollection
+            .add(pending.toMap())
+            .timeout(const Duration(seconds: 12));
+        final synced = pending.copyWith(id: docRef.id);
+        _localFoundReports.removeWhere((r) => r.id == pending.id || r.id == docRef.id);
+        _localFoundReports.insert(0, synced);
+      } catch (_) {
+        remaining.add(pending);
+      }
+    }
+    if (remaining.length != _pendingFoundUploads.length) {
+      _pendingFoundUploads = remaining;
+      _mergeAndSort(cloudReports: _localFoundReports);
+      notifyListeners();
+      await _saveLocalCache();
     }
   }
 
@@ -138,13 +266,23 @@ class FoundReportService extends ChangeNotifier {
     );
 
     // Save in Firestore if real credentials and reachable
+    bool syncedToCloud = false;
     final apiKey = _foundCollection.firestore.app.options.apiKey;
     if (!apiKey.contains('Dummy') && apiKey.isNotEmpty) {
       try {
-        final docRef = await _foundCollection.add(completeReport.toMap()).timeout(const Duration(milliseconds: 2500));
+        final docRef = await _foundCollection
+            .add(completeReport.toMap())
+            .timeout(const Duration(seconds: 15));
         docId = docRef.id;
+        syncedToCloud = true;
+      } on FirebaseException catch (e) {
+        if (e.code == 'permission-denied') {
+          throw Exception(
+              'Cloud save blocked by Firestore permissions. Publish updated firestore.rules in Firebase Console and sign in again.');
+        }
+        debugPrint('Firestore add found report transient error (queuing offline sync): $e');
       } catch (e) {
-        debugPrint('Firestore add found report notice (persisting in-memory): $e');
+        debugPrint('Firestore add found report notice (queuing offline sync): $e');
       }
     }
 
@@ -152,7 +290,12 @@ class FoundReportService extends ChangeNotifier {
 
     _localFoundReports.removeWhere((r) => r.id == docId);
     _localFoundReports.insert(0, savedReport);
+    if (!syncedToCloud) {
+      _pendingFoundUploads.removeWhere((r) => r.id == docId);
+      _pendingFoundUploads.insert(0, savedReport);
+    }
     notifyListeners();
+    await _saveLocalCache();
 
     // 3. Update the associated missing person record to 'Possible Match' ONLY if confirmed
     if (targetMissingPersonId.isNotEmpty && matchScore >= 65) {
@@ -161,8 +304,9 @@ class FoundReportService extends ChangeNotifier {
 
       if (existingPerson != null &&
           existingPerson.reportStatus.toLowerCase() != 'found') {
-        await MissingPersonRepository().updateReport(
-          existingPerson.copyWith(reportStatus: 'Possible Match'),
+        await MissingPersonRepository().updateReportStatusOnly(
+          targetMissingPersonId,
+          'Possible Match',
         );
 
         // 4. Send in-app notification to the original reporter
@@ -352,8 +496,9 @@ class FoundReportService extends ChangeNotifier {
         if (remainingActiveSightings.isEmpty) {
           final person = MissingPersonRepository().getPersonById(missingPersonId);
           if (person != null && person.reportStatus.toLowerCase() == 'possible match') {
-            await MissingPersonRepository().updateReport(
-              person.copyWith(reportStatus: 'Missing'),
+            await MissingPersonRepository().updateReportStatusOnly(
+              missingPersonId,
+              'Missing',
             );
           }
         }
@@ -363,21 +508,44 @@ class FoundReportService extends ChangeNotifier {
 
   /// Deletes a found person report
   Future<void> deleteFoundReport(String id) async {
+    final existing = _localFoundReports.firstWhere(
+      (r) => r.id == id,
+      orElse: () => FoundReport(
+        id: id,
+        missingPersonId: '',
+        missingPersonName: '',
+        foundLocation: '',
+        foundDate: DateTime.now(),
+        description: '',
+        contactNumber: '',
+        reportedAt: DateTime.now(),
+      ),
+    );
     _localFoundReports.removeWhere((r) => r.id == id);
+    _pendingFoundUploads.removeWhere((r) => r.id == id);
     notifyListeners();
+    await _saveLocalCache();
     try {
-      await _foundCollection.doc(id).delete();
+      if (!id.startsWith('found_')) {
+        await _foundCollection.doc(id).delete();
+      }
     } catch (_) {}
+    if (existing.missingPersonId.isNotEmpty) {
+      final rem = _localFoundReports.where(
+          (r) => r.missingPersonId == existing.missingPersonId && !r.isDismissed);
+      if (rem.isEmpty) {
+        final person = MissingPersonRepository().getPersonById(existing.missingPersonId);
+        if (person != null && person.reportStatus.toLowerCase() == 'possible match') {
+          await MissingPersonRepository().updateReportStatusOnly(
+              existing.missingPersonId, 'Missing');
+        }
+      }
+    }
   }
 
   /// Marks a missing person case as officially 'Found'.
   Future<void> markCaseAsFound(String missingPersonId) async {
-    final person = MissingPersonRepository().getPersonById(missingPersonId);
-    if (person != null) {
-      await MissingPersonRepository().updateReport(
-        person.copyWith(reportStatus: 'Found'),
-      );
-    }
+    await MissingPersonRepository().updateReportStatusOnly(missingPersonId, 'Found');
   }
 
   /// Sends an in-app match notification
