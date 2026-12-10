@@ -16,9 +16,11 @@ class AuthService extends ChangeNotifier {
         _guestName = null;
         _guestEmail = null;
         _guestUid = null;
+        _isFirestoreAdmin = false;
         _loadCustomProfile(user.uid);
       } else {
         _cachedCustomPhotoUrl = null;
+        _isFirestoreAdmin = false;
       }
       notifyListeners();
     });
@@ -36,18 +38,29 @@ class AuthService extends ChangeNotifier {
   String? _guestEmail;
   String? _guestUid;
   String? _cachedCustomPhotoUrl;
+  bool _isFirestoreAdmin = false;
+
+  bool _parseAdminFromMap(Map<String, dynamic> data) {
+    final role = (data['role'] ?? '').toString().toLowerCase().trim();
+    final isAdminFlag = data['isAdmin'] == true;
+    return role == 'admin' || role == 'moderator' || isAdminFlag;
+  }
 
   Future<void> _loadCustomProfile(String uid) async {
     try {
-      // 1. Instantly load from local storage first for immediate display
+      // 1. Instantly load cached photo & admin flag from local storage for immediate UI sync
       final prefs = await SharedPreferences.getInstance();
       final localPhoto = prefs.getString('custom_photo_$uid');
       if (localPhoto != null && localPhoto.isNotEmpty) {
         _cachedCustomPhotoUrl = localPhoto;
-        notifyListeners();
       }
+      final cachedAdmin = prefs.getBool('is_admin_$uid');
+      if (cachedAdmin != null) {
+        _isFirestoreAdmin = cachedAdmin;
+      }
+      notifyListeners();
 
-      // 2. Fetch from Firestore to ensure synchronized cloud state
+      // 2. Fetch authoritative role & profile from Firestore
       final doc = await _firestore.collection('users').doc(uid).get().timeout(const Duration(seconds: 4));
       if (doc.exists && doc.data() != null) {
         final data = doc.data()!;
@@ -55,8 +68,14 @@ class AuthService extends ChangeNotifier {
         if (customPhoto.isNotEmpty) {
           _cachedCustomPhotoUrl = customPhoto;
           await prefs.setString('custom_photo_$uid', customPhoto);
-          notifyListeners();
         }
+        _isFirestoreAdmin = _parseAdminFromMap(data);
+        await prefs.setBool('is_admin_$uid', _isFirestoreAdmin);
+        notifyListeners();
+      } else {
+        _isFirestoreAdmin = false;
+        await prefs.setBool('is_admin_$uid', false);
+        notifyListeners();
       }
     } catch (_) {}
   }
@@ -217,48 +236,39 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Check if the currently logged-in user is an admin.
+  /// Check if the currently logged-in user is a verified Admin (authoritative Firestore RBAC only).
   bool get isCurrentAdmin {
     if (_isGuest) return false;
-    final user = _auth.currentUser;
-    if (user == null) return false;
-
-    final email = (user.email ?? '').toLowerCase().trim();
-    final displayName = (user.displayName ?? '').toLowerCase().trim();
-
-    if (email.contains('admin') ||
-        email == 'admin@findmissingperson.org' ||
-        email == 'admin@gmail.com' ||
-        displayName.contains('admin') ||
-        displayName.contains('moderator') ||
-        displayName.contains('police')) {
-      return true;
-    }
-
-    return false;
+    if (_auth.currentUser == null) return false;
+    return _isFirestoreAdmin;
   }
 
-  /// Async check for admin status with Firestore role validation
+  /// Async check for admin status with live Firestore role validation.
   Future<bool> checkIsAdmin() async {
     if (_isGuest) return false;
     final user = _auth.currentUser;
     if (user == null) return false;
 
-    if (isCurrentAdmin) return true;
-
     try {
       final doc = await _firestore.collection('users').doc(user.uid).get();
-      if (doc.exists) {
-        final data = doc.data();
-        if (data != null) {
-          final role = (data['role'] ?? '').toString().toLowerCase();
-          final isAdminFlag = data['isAdmin'] == true;
-          return role == 'admin' || role == 'moderator' || isAdminFlag;
+      if (doc.exists && doc.data() != null) {
+        final resolved = _parseAdminFromMap(doc.data()!);
+        if (_isFirestoreAdmin != resolved) {
+          _isFirestoreAdmin = resolved;
+          notifyListeners();
         }
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool('is_admin_${user.uid}', resolved);
+        } catch (_) {}
+        return resolved;
       }
-    } catch (_) {}
-
-    return false;
+      _isFirestoreAdmin = false;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      return _isFirestoreAdmin;
+    }
   }
 
   /// Sign In with Google (Real Native on Android / Popup on Web)
@@ -367,11 +377,9 @@ class AuthService extends ChangeNotifier {
         } catch (_) {}
       }
 
-      final isEmailAdmin = email.toLowerCase().contains('admin');
-      final assignedRole = isEmailAdmin ? 'admin' : role;
-
-      // Unblock and notify immediately! User is authenticated!
+      // Unblock and notify immediately! All new sign-ups always start as standard 'user'.
       _isGuest = false;
+      _isFirestoreAdmin = false;
       notifyListeners();
 
       // Save user profile asynchronously to Firestore with timeout
@@ -382,8 +390,8 @@ class AuthService extends ChangeNotifier {
           extraData: {
             'displayName': displayName?.trim() ?? '',
             'phoneNumber': phoneNumber?.trim() ?? '',
-            'role': assignedRole,
-            'isAdmin': assignedRole == 'admin',
+            'role': 'user',
+            'isAdmin': false,
           },
         );
       }
@@ -443,6 +451,9 @@ class AuthService extends ChangeNotifier {
           if (savedName.isNotEmpty) {
             effectiveDisplayName = savedName;
           }
+
+          _isFirestoreAdmin = _parseAdminFromMap(existingData);
+          notifyListeners();
         }
       } catch (_) {}
 
@@ -457,20 +468,25 @@ class AuthService extends ChangeNotifier {
         } catch (_) {}
       }
 
+      // Only assign default role='user' on initial creation; never overwrite an admin's existing role on login!
       final data = <String, dynamic>{
         'email': user.email ?? '',
         'displayName': effectiveDisplayName.isNotEmpty ? effectiveDisplayName : (user.displayName ?? 'Citizen'),
         'phoneNumber': user.phoneNumber ?? '',
         'photoURL': effectivePhotoUrl,
         'hasCustomPhoto': hasCustomPhoto,
-        'role': 'user',
         'authProvider': provider,
         'lastLoginAt': FieldValue.serverTimestamp(),
         ...?extraData,
       };
 
       if (!docExists) {
+        data['role'] = extraData?['role'] ?? 'user';
+        data['isAdmin'] = extraData?['isAdmin'] ?? false;
         data['createdAt'] = FieldValue.serverTimestamp();
+      } else {
+        data.remove('role');
+        data.remove('isAdmin');
       }
 
       await docRef
@@ -505,6 +521,7 @@ class AuthService extends ChangeNotifier {
     _guestEmail = null;
     _guestUid = null;
     _cachedCustomPhotoUrl = null;
+    _isFirestoreAdmin = false;
     notifyListeners();
   }
 

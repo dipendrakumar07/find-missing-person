@@ -9,9 +9,9 @@ service cloud.firestore {
     function isAdmin() {
       return isAuthenticated() && (
         request.auth.token.admin == true ||
-        (request.auth.token.email != null && request.auth.token.email.matches('.*admin.*')) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
          (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'moderator' ||
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true))
       );
     }
@@ -24,12 +24,18 @@ service cloud.firestore {
       return phone is string && phone.matches('^\\+?[0-9\\s\\-()]{10,20}$');
     }
 
-    // User profile documents
+    // User profile documents (users cannot self-assign or escalate role/isAdmin)
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() && request.auth.uid == userId &&
+                    (!('role' in request.resource.data) || request.resource.data.role == 'user') &&
+                    (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
                     (!('email' in request.resource.data) || request.resource.data.email == '' || isValidEmail(request.resource.data.email));
-      allow update: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      allow update: if isAuthenticated() && (
+        isAdmin() ||
+        (request.auth.uid == userId &&
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin']))
+      );
       allow delete: if isAdmin();
     }
 
